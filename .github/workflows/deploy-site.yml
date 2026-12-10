@@ -1,0 +1,24 @@
+name: Deploy the site
+
+# The site (miya-lis.net) builds with this theme's latest main, so a push here
+# only has to ask it to build again.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      # GITHUB_TOKEN cannot reach another repository: SITE_DISPATCH_TOKEN is a
+      # fine-grained token for miya-lis.net with Contents: read and write.
+      - name: Ask miya-lis.net to deploy
+        env:
+          TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/ryoryoryo3838/miya-lis.net/dispatches \
+            -d '{"event_type":"content-updated"}'
