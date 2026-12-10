@@ -1,6 +1,9 @@
 """Dress the forest Forester rendered in the site's own shell.
 
-    python3 decorate.py
+    python3 path/to/miya-lis-forester-theme/scripts/decorate.py
+
+Run from the forest root (where forest.toml and output/ are), after
+`forester build`. The theme's files are found beside this script.
 
 Forester 6 renders every tree straight to HTML with its own stylesheet and
 scripts. This adds what the site has on top, without touching what Forester
@@ -35,10 +38,12 @@ import sys
 from datetime import datetime
 from html.parser import HTMLParser
 
-# The forest root: scripts/ sits beside forest.toml, trees/ and output/.
-site_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The forest is the working directory; the theme is this repository, whose
+# scripts/ holds this file.
+site_dir = os.getcwd()
+theme_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 output = os.path.join(site_dir, "output")
-theme = os.path.join(site_dir, "theme")
+theme = os.path.join(theme_root, "theme")
 layout = os.path.join(theme, "layout")
 
 with open(os.path.join(site_dir, "forest.toml"), encoding="utf-8") as handle:
