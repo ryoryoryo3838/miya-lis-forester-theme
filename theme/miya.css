@@ -303,6 +303,30 @@ article>section>.mainmatter>.block:is(#id-https-3a-2f-2fmiya-lis-2enet-2f0000-2f
   }
 }
 
+/* ── Columns ──────────────────────────────────────────────────────────────── */
+
+/* An Obsidian callout of the kind columns, "> [!columns]", sets what it holds
+   in columns: tree_of_md writes it as <blockquote class="callout"
+   data-callout="columns">. As many columns as fit at 12em each, two at most;
+   columns-3 is for short items, at 10em each and three at most. A narrow
+   screen falls back to one. The text runs down each column, so a list in
+   order reads in order. The callout is only layout: no rule, no indent, and
+   no title (tree_of_md writes "Columns" when none is given). */
+.callout:is([data-callout="columns"], [data-callout="columns-3"]) {
+  columns: 2 12em;
+  column-gap: var(--space-6);
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  font-style: normal;
+}
+.callout[data-callout="columns-3"] { columns: 3 10em; }
+.callout:is([data-callout="columns"], [data-callout="columns-3"]) > .callout-title { display: none; }
+/* The first column starts level with the others. */
+.callout:is([data-callout="columns"], [data-callout="columns-3"]) > .callout-title + * { margin-top: 0; }
+.callout:is([data-callout="columns"], [data-callout="columns-3"]) > :last-child { margin-bottom: 0; }
+.callout:is([data-callout="columns"], [data-callout="columns-3"]) :is(li, p) { break-inside: avoid; }
+
 /* ── Contact ──────────────────────────────────────────────────────────────── */
 
 /* A tree with the taxon Contact (decorate.py marks its section) lists one
