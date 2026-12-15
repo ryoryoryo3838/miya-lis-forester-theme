@@ -23,6 +23,8 @@ wrote between the tags:
 - on every tree's <section>, data-taxon="contact" for a tree whose taxon is
   Contact, so the theme can style a kind of tree (Forester writes the taxon
   only as heading text);
+- on the About and Home pages, the profile that opens them wrapped in
+  .portrait, which the theme sets the site owner's drawing beside;
 - the site root as a copy of the Home tree;
 - a 404 page for wrangler's not_found_handling.
 
@@ -197,6 +199,27 @@ def mark_taxa(page):
         html.escape(re.sub(r"\s+", "-", m.group(2).strip().lower()), quote=True), m.group(1), m.group(2)), page)
 
 
+# The pages that open with the profile of the person this site belongs to: the
+# About tree itself and Home, which embeds it without its heading. The profile
+# is whatever stands before the first subtree, or the end of the block it is
+# in, and it is wrapped so the theme can set the portrait beside all of it.
+# Forester's wrapping of a heading-less transclusion is not relied on: the
+# wrap starts at the first paragraph of the page's mainmatter.
+PORTRAIT_TREES = {"aboutme", "index"}
+MAINMATTER = re.compile(r'<div\s+class="mainmatter">')
+PROFILE_END = re.compile(r'<section\b|</section>|</div>')
+
+
+def mark_portrait(page):
+    start = MAINMATTER.search(page, max(page.find("<article"), 0))
+    start = page.find("<p", start.end()) if start else -1
+    if start < 0:
+        return page
+    end = PROFILE_END.search(page, start)
+    end = end.start() if end else len(page)
+    return page[:start] + '<div class="portrait">' + page[start:end] + "</div>" + page[end:]
+
+
 TOC = re.compile(r'<nav\s+id="toc">(.*?)</nav>', re.S)
 FOOTER = re.compile(r'<footer>(.*?)</footer>', re.S)
 ID = re.compile(r'\sid="[^"]*"')
@@ -362,6 +385,8 @@ def main():
         tree_title = re.search(r"<title>(.*?)</title>", page, re.S)
         tree_title = html.unescape(tree_title.group(1)) if tree_title else entry
         is_home = entry == HOME
+        if entry in PORTRAIT_TREES:
+            page = mark_portrait(page)
         if is_home:
             home_page = page
         # The Home tree answers at two addresses — its own route and the site
