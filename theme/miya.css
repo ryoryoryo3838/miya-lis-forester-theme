@@ -72,6 +72,9 @@ a { color: var(--link); }
 .link:not(a) { text-decoration: none; border-bottom: 0; box-shadow: none; }
 .link.local a, a.link.local, a.slug { text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: var(--link-underline); text-underline-offset: 3px; }
 .link.external a, a.link.external, a.orcid, a.doi { text-decoration: underline solid var(--link-underline); text-underline-offset: 3px; }
+/* Forester underlines the span around an external link as well; with the link's
+   own green line that drew two. Only the link's line is kept. */
+span.link.external { text-decoration: none; }
 a.slug:hover, a.bullet:hover, .link:hover, .link a:hover, a.orcid:hover, a.doi:hover { background-color: var(--green-soft); }
 
 :focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
