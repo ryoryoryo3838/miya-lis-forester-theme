@@ -67,6 +67,9 @@ pre, code { background-color: var(--surface-code); font-family: var(--font-mono)
 
 /* Text stays ink; the underline is green, dotted inside the site, solid out. */
 a { color: var(--link); }
+/* Forester puts a link's classes on a <span> around the <a> and underlines that
+   span too, a second line under the <a>'s own: only the <a> draws one. */
+.link:not(a) { text-decoration: none; border-bottom: 0; box-shadow: none; }
 .link.local a, a.link.local, a.slug { text-decoration-line: underline; text-decoration-style: dotted; text-decoration-color: var(--link-underline); text-underline-offset: 3px; }
 .link.external a, a.link.external, a.orcid, a.doi { text-decoration: underline solid var(--link-underline); text-underline-offset: 3px; }
 a.slug:hover, a.bullet:hover, .link:hover, .link a:hover, a.orcid:hover, a.doi:hover { background-color: var(--green-soft); }
