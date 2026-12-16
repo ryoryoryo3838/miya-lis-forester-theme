@@ -32,6 +32,7 @@ The navigation lists the links in the navigation tree's body, as the old XSLT
 theme did, so the menu is still edited in the vault.
 """
 
+import hashlib
 import html
 import os
 import re
@@ -58,6 +59,15 @@ DESCRIPTION = "miyaのwebsite"
 CARD = site_url.rstrip("/") + "/og.png"
 CARD_W, CARD_H = "1200", "630"
 
+def versioned(name):
+    """The theme file's address with a digest of its contents appended, so a
+    browser that cached an earlier copy fetches this one: the address changes
+    exactly when the file does."""
+    with open(os.path.join(theme, name), "rb") as handle:
+        digest = hashlib.sha256(handle.read()).hexdigest()[:10]
+    return "/%s?v=%s" % (name, digest)
+
+
 # After Forester's style.css, so the theme's rules win where they overlap.
 # IBM Plex Sans JP is the design system's Japanese face; its Latin face,
 # Monaspace Neon, ships with the theme.
@@ -65,10 +75,10 @@ THEME_HEAD = (
     '<link rel="preconnect" href="https://fonts.googleapis.com">'
     '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+JP:wght@300;400;700&amp;display=swap">'
-    '<link rel="stylesheet" href="/tokens.css">'
-    '<link rel="stylesheet" href="/miya.css">'
-    '<script defer src="/side.js"></script>'
-)
+    '<link rel="stylesheet" href="%s">'
+    '<link rel="stylesheet" href="%s">'
+    '<script defer src="%s"></script>'
+) % (versioned("tokens.css"), versioned("miya.css"), versioned("side.js"))
 
 MAIN_WRAPPER = re.compile(r'<div\s+id="main-wrapper"')
 
