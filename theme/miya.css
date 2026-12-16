@@ -185,23 +185,22 @@ html { scroll-behavior: smooth; }
    pages and nowhere else, so neither the taxon (`Person` is every author's)
    nor the same tree shown again in a backmatter list picks it up.
 
-   The wrapper reserves a column the width of the picture plus a gutter, so the
-   prose stops short of it rather than running underneath: the picture is
-   taken out of flow, and out-of-flow boxes are not something block text moves
-   aside for on its own. */
+   The picture floats at the top right of the wrapper, so the prose runs
+   beside it and, once past its foot, takes the full width underneath instead
+   of leaving an empty column there. It is drawn by `::before`, the wrapper's
+   first box, because a float only pushes aside what comes after it. The
+   wrapper is its own block formatting context, so a short profile still
+   grows to hold the whole picture. */
 .portrait {
-  position: relative;
-  min-height: var(--tree-mark-size);
-  padding-right: calc(var(--tree-mark-size) + var(--space-4));
+  display: flow-root;
 }
 
-.portrait::after {
+.portrait::before {
   content: "";
-  position: absolute;
-  top: 0;
-  right: 0;
+  float: right;
   width: var(--tree-mark-size);
   height: var(--tree-mark-size);
+  margin: 0 0 var(--space-2) var(--space-4);
   /* The drawing is taller than the square it is shown in; `cover` fills the
      square from the top, which is where the head is. */
   background: url("/icon.svg") no-repeat top center / cover;
