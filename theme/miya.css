@@ -98,8 +98,13 @@ nav#toc a.bullet, .side-part a.bullet { color: var(--orange); opacity: 1; }
 .bib-copy { font: inherit; font-size: .9em; padding: 2px 4px; margin-left: .3em; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); cursor: pointer; }
 .bib-copy:hover, .bib-copy:focus-visible { color: var(--ink); background: var(--green-soft); }
 .side-tab--nav::before { content: "«"; display: inline-block; transform: rotate(90deg); margin-right: .4em; }
-/* [English] or [日本語] after [Navigation], on a tree that has a translation. */
-.side-tab--lang { margin-left: .5em; }
+/* [ EN / JP ] after [Navigation], on a tree that has a translation: the
+   page's language underlined, the other a link. */
+.side-tab--lang { margin-left: .5em; white-space: nowrap; }
+.side-tab--lang:hover { background: none; }
+.side-tab--lang a { color: inherit; text-decoration: none; border-radius: var(--radius-sm); }
+.side-tab--lang a:hover { color: var(--ink); background: var(--green-soft); }
+.side-lang-current { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
 .nav-top { padding: 0 .5em 1em 0; margin-bottom: 1em; border-bottom: 1px solid var(--line); }
 .nav-top > .block > h1 { font-size: 16pt; margin-top: 0; }
 /* [Back to top], back to the site-name line: at the foot of the window, on

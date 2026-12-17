@@ -26,8 +26,9 @@ wrote between the tags:
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
-  -en after its id, aboutme and aboutme-en — [English] or [日本語] beside
-  [Navigation], and hreflang links in the head. Both languages answer at one
+  -en after its id, aboutme and aboutme-en — [ EN / JP ] beside
+  [Navigation], the current language underlined and the other a link, and
+  hreflang links in the head. Both languages answer at one
   address, the Japanese tree's: the site's Worker (worker.js in the site
   repository) serves /aboutme/?lang=en from aboutme-en, remembers the choice
   in a cookie, and redirects /aboutme-en/ there, so the switch and the head
@@ -327,12 +328,19 @@ def side_view(page, nav_part, other=None):
                  for key, _, body, cls in parts))
     nav_top = '<nav class="nav-top" id="nav-top" aria-label="Navigation">%s</nav>' % nav_part
     # [Navigation] beside the site name scrolls up to the navigation above the page.
-    # [English] or [日本語], to this tree in the other language, after it.
+    # [ EN / JP ] after it: this page's language underlined, the other a
+    # link to this tree in that language.
     switch = ""
     if other:
-        lang, name = ("en", "English") if is_english(other) else ("ja", "日本語")
-        switch = '<a class="side-tab side-tab--lang" href="%s" hreflang="%s" lang="%s">[%s]</a>' % (
-            html.escape(path(other, lang), quote=True), lang, lang, name)
+        current = "ja" if is_english(other) else "en"
+
+        def choice(lang, label):
+            if lang == current:
+                return '<span class="side-lang-current" aria-current="true">%s</span>' % label
+            return '<a href="%s" hreflang="%s" lang="%s">%s</a>' % (
+                html.escape(path(other, lang), quote=True), lang, lang, label)
+        switch = ('<span class="side-tab side-tab--lang" role="group" aria-label="Language">[ %s / %s ]</span>'
+                  % (choice("en", "EN"), choice("ja", "JP")))
     return view, nav_top, ('<div class="side-tabs">'
                            '<a class="side-tab side-tab--nav" href="#nav-top">[Navigation]</a>%s</div>' % switch)
 
