@@ -98,6 +98,8 @@ nav#toc a.bullet, .side-part a.bullet { color: var(--orange); opacity: 1; }
 .bib-copy { font: inherit; font-size: .9em; padding: 2px 4px; margin-left: .3em; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-muted); cursor: pointer; }
 .bib-copy:hover, .bib-copy:focus-visible { color: var(--ink); background: var(--green-soft); }
 .side-tab--nav::before { content: "«"; display: inline-block; transform: rotate(90deg); margin-right: .4em; }
+/* [English] or [日本語] after [Navigation], on a tree that has a translation. */
+.side-tab--lang { margin-left: .5em; }
 .nav-top { padding: 0 .5em 1em 0; margin-bottom: 1em; border-bottom: 1px solid var(--line); }
 .nav-top > .block > h1 { font-size: 16pt; margin-top: 0; }
 /* [Back to top], back to the site-name line: at the foot of the window, on
@@ -144,7 +146,7 @@ html { scroll-behavior: smooth; }
   .page-view > #grid-wrapper { min-height: 100%; }
   #grid-wrapper > article > footer { display: none; }
   /* Small enough to share the site name's line on a phone, at its right end. */
-  .side-tab--nav { font-size: 14px; }
+  .side-tab--nav, .side-tab--lang { font-size: 14px; }
   #home-link { column-gap: .5em; }
   #home-link .side-tabs { margin-left: auto; }
   .side-view { flex: 0 0 auto; display: flex; height: 100%; }

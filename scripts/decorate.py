@@ -25,6 +25,11 @@ wrote between the tags:
   only as heading text);
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
+- on a tree that has a translation — the English one is the same tree with
+  -en after its id, aboutme and aboutme-en — [English] or [日本語] beside
+  [Navigation], leading to the other, with hreflang links in the head; an
+  English page is lang="en", keeps Forester's English dates, and its menu and
+  home link lead to the English trees where there are some;
 - the site root as a copy of the Home tree;
 - a 404 page for wrangler's not_found_handling.
 
@@ -174,6 +179,32 @@ def menu_links():
     return parser.links
 
 
+EN = "-en"
+
+
+def is_english(entry):
+    return bool(entry) and entry.endswith(EN)
+
+
+def translation(entry, entries):
+    """The tree that is this one in the other language, or None."""
+    if not entry:
+        return None
+    other = entry[:-len(EN)] if is_english(entry) else entry + EN
+    return other if other in entries else None
+
+
+def localised(links, entries):
+    """The menu for an English page: each link to a tree that has an English
+    version leads to that version."""
+    return [("/%s/" % (href.strip("/") + EN) if href.startswith("/") and href.strip("/") + EN in entries else href, text)
+            for href, text in links]
+
+
+def address(entry):
+    return site_url if entry == HOME else "%s%s/" % (site_url, entry)
+
+
 def navigation(template, links, entry):
     """The navigation panel for one page, its link marked current (the first,
     when two links lead to the same tree)."""
@@ -215,7 +246,7 @@ def mark_taxa(page):
 # in, and it is wrapped so the theme can set the portrait beside all of it.
 # Forester's wrapping of a heading-less transclusion is not relied on: the
 # wrap starts at the first paragraph of the page's mainmatter.
-PORTRAIT_TREES = {"aboutme", "index"}
+PORTRAIT_TREES = {"aboutme", "index", "aboutme-en", "index-en"}
 MAINMATTER = re.compile(r'<div\s+class="mainmatter">')
 PROFILE_END = re.compile(r'<section\b|</section>|</div>')
 
@@ -254,7 +285,7 @@ def top_sections(html_text):
 BACKMATTER = ("Context", "Backlinks", "Related", "References", "Contributions")
 
 
-def side_view(page, nav_part):
+def side_view(page, nav_part, other=None):
     """The navigation above the page, and, for narrow screens, the side view:
     copies of the table of contents and of each part of the backmatter, one
     after the other in a column to the right of the page, reached by
@@ -286,8 +317,14 @@ def side_view(page, nav_part):
                  for key, _, body, cls in parts))
     nav_top = '<nav class="nav-top" id="nav-top" aria-label="Navigation">%s</nav>' % nav_part
     # [Navigation] beside the site name scrolls up to the navigation above the page.
+    # [English] or [日本語], to this tree in the other language, after it.
+    switch = ""
+    if other:
+        lang, name = ("en", "English") if is_english(other) else ("ja", "日本語")
+        switch = '<a class="side-tab side-tab--lang" href="/%s/" hreflang="%s" lang="%s">[%s]</a>' % (
+            html.escape(other, quote=True), lang, lang, name)
     return view, nav_top, ('<div class="side-tabs">'
-                           '<a class="side-tab side-tab--nav" href="#nav-top">[Navigation]</a></div>')
+                           '<a class="side-tab side-tab--nav" href="#nav-top">[Navigation]</a>%s</div>' % switch)
 
 
 LOGO = re.compile(r'<div\s+class="logo">.*?</div>', re.S)
@@ -300,7 +337,7 @@ def meta(kind, key, value):
     return '<meta %s="%s" content="%s">' % (kind, key, html.escape(value, quote=True))
 
 
-def share_head(page, canonical, title, share_title, og_type):
+def share_head(page, canonical, title, share_title, og_type, entry=None, other=None):
     """What a crawler reads off the head: a share card, a canonical address,
     the icons and the manifest."""
     authors = re.findall(r'<address\s+class="author">([^<]*)</address>', page)[:1]
@@ -320,7 +357,8 @@ def share_head(page, canonical, title, share_title, og_type):
         meta("name", "author", ", ".join(authors)),
         meta("property", "og:type", og_type),
         meta("property", "og:site_name", SITE_NAME),
-        meta("property", "og:locale", "ja_JP"),
+        meta("property", "og:locale", "en_US" if is_english(entry) else "ja_JP"),
+        meta("property", "og:locale:alternate", other and ("en_US" if is_english(other) else "ja_JP")),
         # og:title does not carry the site name: og:site_name is already beside
         # it in every card that renders one, and repeating it reads as a stutter.
         meta("property", "og:title", share_title),
@@ -342,13 +380,18 @@ def share_head(page, canonical, title, share_title, og_type):
         meta("name", "twitter:description", DESCRIPTION),
         meta("name", "twitter:image", CARD),
     ]
+    # Each language's address, so a search engine shows the reader's own.
+    if other:
+        parts += ['<link rel="alternate" hreflang="%s" href="%s">' % (
+            "en" if is_english(name) else "ja", html.escape(address(name), quote=True)) for name in (entry, other)]
     # <title> carries the site name because a browser tab and a search result
     # show it alone.
     return "<title>%s</title>" % html.escape(title) + "".join(parts)
 
 
-def dress(page, *, canonical, title, share_title, og_type, shell, home):
-    head = share_head(page, canonical, title, share_title, og_type) + THEME_HEAD
+def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=None, other=None):
+    english = is_english(entry)
+    head = share_head(page, canonical, title, share_title, og_type, entry, other) + THEME_HEAD
     page = mark_taxa(page)  # before side_view copies the backmatter
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
@@ -356,13 +399,15 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home):
     page, titles = re.subn(r"<title>.*?</title>", "", page, count=1, flags=re.S)
     page, heads = re.subn(r"</head>", lambda _: head + "</head>", page, count=1)
     page, bodies = re.subn(r"<body>", lambda _: body, page, count=1)
-    view, nav_top, tabs = side_view(page, shell)
+    view, nav_top, tabs = side_view(page, shell, other)
     # Wide screens: [Back to top], back to the site-name line; it shows at the
     # foot of the window once the page is scrolled (added after the side view
     # copies the table of contents).
     page = TOC.sub(lambda m: m.group(0)[:-len("</nav>")]
                    + '<a class="side-tab back-to-top" href="#home-link">[Back to top]</a></nav>', page, count=1)
-    page = HOME_LINK.sub(lambda m: m.group(1) + "« " + SITE_NAME + m.group(2), page, count=1)
+    page = HOME_LINK.sub(lambda m: (re.sub(r'href="[^"]*"', 'href="/%s%s/"' % (HOME, EN), m.group(1), count=1)
+                                    if english and HOME + EN in shell else m.group(1)) + "« " + SITE_NAME + m.group(2),
+                         page, count=1)
     page, logos = LOGO.subn(lambda m: m.group(0) + tabs, page, count=1)
     # The page and the side view side by side: the page in its own column.
     page, closes = re.subn(r"</main>(?![\s\S]*</main>)", lambda _: "</main></div>" + view, page, count=1)
@@ -370,8 +415,9 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home):
         raise SystemExit("decorate.py: no Forester home link or grid in %s" % canonical)
     shell = '<div class="page-view" id="page-view">' + nav_top
     page, mains = re.subn(r'<div\s+id="main-wrapper">', lambda m: m.group(0) + shell, page, count=1)
-    page = japanese(page)
-    page, langs = re.subn(r'<html(?:\s+lang="[^"]*")?>', '<html lang="ja">', page, count=1)
+    if not english:
+        page = japanese(page)
+    page, langs = re.subn(r'<html(?:\s+lang="[^"]*")?>', '<html lang="%s">' % ("en" if english else "ja"), page, count=1)
     if (titles, heads, bodies, mains, langs) != (1, 1, 1, 1, 1):
         raise SystemExit("decorate.py: unexpected page structure for %s" % canonical)
     return page
@@ -382,16 +428,17 @@ def main():
     template = read(os.path.join(layout, "navigation.html"))
     links = menu_links()
 
+    # Forester also writes redirect stubs; only rendered trees are dressed.
+    entries = {entry for entry in os.listdir(output)
+               if os.path.isfile(os.path.join(output, entry, "index.html"))
+               and MAIN_WRAPPER.search(read(os.path.join(output, entry, "index.html")))}
+    english_links = localised(links, entries)
+
     written = 0
     home_page = None
-    for entry in sorted(os.listdir(output)):
+    for entry in sorted(entries):
         path = os.path.join(output, entry, "index.html")
-        if not os.path.isfile(path):
-            continue
         page = read(path)
-        # Forester also writes redirect stubs; only rendered trees are dressed.
-        if not MAIN_WRAPPER.search(page):
-            continue
         tree_title = re.search(r"<title>(.*?)</title>", page, re.S)
         tree_title = html.unescape(tree_title.group(1)) if tree_title else entry
         is_home = entry == HOME
@@ -403,15 +450,17 @@ def main():
         # root — with one document. Pointing both at the root says which one is
         # meant, so a search engine indexes one page and a share of either
         # shows the same.
-        canonical = site_url if is_home else "%s%s/" % (site_url, entry)
+        canonical = address(entry)
         write(path, dress(
             page,
             canonical=canonical,
             title="%s — %s" % (tree_title, SITE_NAME),
             share_title=tree_title,
             og_type="article",
-            shell=navigation(template, links, entry),
+            shell=navigation(template, english_links if is_english(entry) else links, entry),
             home=is_home,
+            entry=entry,
+            other=translation(entry, entries),
         ))
         written += 1
 
@@ -426,6 +475,8 @@ def main():
         og_type="website",
         shell=navigation(template, links, HOME),
         home=True,
+        entry=HOME,
+        other=translation(HOME, entries),
     ))
 
     missing = read(os.path.join(layout, "not-found.html"))
