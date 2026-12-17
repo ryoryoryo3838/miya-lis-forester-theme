@@ -27,9 +27,12 @@ wrote between the tags:
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
   -en after its id, aboutme and aboutme-en — [English] or [日本語] beside
-  [Navigation], leading to the other, with hreflang links in the head; an
-  English page is lang="en", keeps Forester's English dates, and its menu and
-  home link lead to the English trees where there are some;
+  [Navigation], and hreflang links in the head. Both languages answer at one
+  address, the Japanese tree's: the site's Worker (worker.js in the site
+  repository) serves /aboutme/?lang=en from aboutme-en, remembers the choice
+  in a cookie, and redirects /aboutme-en/ there, so the switch and the head
+  name /aboutme/?lang=en and /aboutme/?lang=ja. An English page is
+  lang="en" and keeps Forester's English dates;
 - the site root as a copy of the Home tree;
 - a 404 page for wrangler's not_found_handling.
 
@@ -194,15 +197,22 @@ def translation(entry, entries):
     return other if other in entries else None
 
 
-def localised(links, entries):
-    """The menu for an English page: each link to a tree that has an English
-    version leads to that version."""
-    return [("/%s/" % (href.strip("/") + EN) if href.startswith("/") and href.strip("/") + EN in entries else href, text)
-            for href, text in links]
+def base(entry):
+    """The Japanese tree's id, whose address both languages share."""
+    return entry[:-len(EN)] if is_english(entry) else entry
 
 
-def address(entry):
-    return site_url if entry == HOME else "%s%s/" % (site_url, entry)
+def path(entry, lang=None):
+    """The tree's path on the site, with ?lang= when a language is named."""
+    route = "/" if base(entry) == HOME else "/%s/" % base(entry)
+    return route + ("?lang=%s" % lang if lang else "")
+
+
+def address(entry, lang=None):
+    """The tree's full address; an English tree's carries ?lang=en."""
+    if lang is None and is_english(entry):
+        lang = "en"
+    return site_url.rstrip("/") + path(entry, lang)
 
 
 def navigation(template, links, entry):
@@ -321,8 +331,8 @@ def side_view(page, nav_part, other=None):
     switch = ""
     if other:
         lang, name = ("en", "English") if is_english(other) else ("ja", "日本語")
-        switch = '<a class="side-tab side-tab--lang" href="/%s/" hreflang="%s" lang="%s">[%s]</a>' % (
-            html.escape(other, quote=True), lang, lang, name)
+        switch = '<a class="side-tab side-tab--lang" href="%s" hreflang="%s" lang="%s">[%s]</a>' % (
+            html.escape(path(other, lang), quote=True), lang, lang, name)
     return view, nav_top, ('<div class="side-tabs">'
                            '<a class="side-tab side-tab--nav" href="#nav-top">[Navigation]</a>%s</div>' % switch)
 
@@ -405,9 +415,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     # copies the table of contents).
     page = TOC.sub(lambda m: m.group(0)[:-len("</nav>")]
                    + '<a class="side-tab back-to-top" href="#home-link">[Back to top]</a></nav>', page, count=1)
-    page = HOME_LINK.sub(lambda m: (re.sub(r'href="[^"]*"', 'href="/%s%s/"' % (HOME, EN), m.group(1), count=1)
-                                    if english and HOME + EN in shell else m.group(1)) + "« " + SITE_NAME + m.group(2),
-                         page, count=1)
+    page = HOME_LINK.sub(lambda m: m.group(1) + "« " + SITE_NAME + m.group(2), page, count=1)
     page, logos = LOGO.subn(lambda m: m.group(0) + tabs, page, count=1)
     # The page and the side view side by side: the page in its own column.
     page, closes = re.subn(r"</main>(?![\s\S]*</main>)", lambda _: "</main></div>" + view, page, count=1)
@@ -432,7 +440,6 @@ def main():
     entries = {entry for entry in os.listdir(output)
                if os.path.isfile(os.path.join(output, entry, "index.html"))
                and MAIN_WRAPPER.search(read(os.path.join(output, entry, "index.html")))}
-    english_links = localised(links, entries)
 
     written = 0
     home_page = None
@@ -457,7 +464,9 @@ def main():
             title="%s — %s" % (tree_title, SITE_NAME),
             share_title=tree_title,
             og_type="article",
-            shell=navigation(template, english_links if is_english(entry) else links, entry),
+            # The menu's links are the shared addresses; the cookie keeps the
+            # reader's language.
+            shell=navigation(template, links, base(entry)),
             home=is_home,
             entry=entry,
             other=translation(entry, entries),
