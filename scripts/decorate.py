@@ -37,6 +37,9 @@ wrote between the tags:
   (the image its content opens with, from the note's cover property) beside
   the authors, publisher, year, ISBN and catalogue record, one per row, read
   from the tree's source since Forester renders only some \\meta;
+- on a book's record, each author a link to their page (taxon Person), and
+  on that page, every tree that names them as a citation author (books,
+  papers) under the heading, one per row;
 - on a bookshelf (taxon Books), every book note under the heading, as
   covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ];
 - on the About and Home pages, the profile that opens them wrapped in
@@ -385,6 +388,8 @@ def book_record(metas, cover, english):
             value = '<a class="link external" href="%s">%s</a>' % (html.escape(url, quote=True), html.escape(label))
         elif key == "isbn":
             value = html.escape(isbn_text(values[0]))
+        elif key == "author":
+            value = ", ".join(author_link(name) for name in values)
         else:
             value = html.escape(", ".join(values))
         rows.append('<li><span class="book-field">%s</span><span class="book-value">%s</span></li>'
@@ -407,6 +412,75 @@ def mark_book(page, english=False):
                 header = re.sub(r'<li\s+class="meta-item">(?:<a[^>]*>%s</a>|%s)</li>' % (value, value), "", header)
         return m.group(1) + header + m.group(3) + book_record(metas, m.group(6), english) + (m.group(4) or "")
     return BOOK_HEADER.sub(record, page)
+
+
+# An author's page, a tree of taxon Person: a book's authors (and any tree's
+# citation authors, \meta{author}) link to the page whose title is their name,
+# spaces aside, and the page lists under its heading every tree that names them
+# that way — books, papers — one per row between rules, the year in a muted
+# column, then the title and the venue, the newest first. Gathered with the
+# books, before any page is dressed.
+TREE_PERSON = re.compile(r'\\taxon\{\s*Person\s*\}')
+PERSON_HEADER = re.compile(r'(<section data-taxon="person"[^>]*>\s*<header>(.*?)</header>)', re.S)
+PEOPLE = {}  # name key -> entry
+WORKS = []   # {"entry", "title", "authors", "year", "venue"}
+
+
+def name_key(name):
+    return re.sub(r"\s+", "", name).lower()
+
+
+def author_link(name):
+    entry = PEOPLE.get(name_key(name))
+    if not entry:
+        return html.escape(name)
+    return '<a class="link local" href="%s">%s</a>' % (html.escape(path(entry), quote=True), html.escape(name))
+
+
+def page_title(page, entry):
+    title = re.search(r"<title>(.*?)</title>", page, re.S)
+    return html.unescape(title.group(1)).strip() if title else entry
+
+
+def gather_people(entries):
+    PEOPLE.clear()
+    WORKS.clear()
+    for entry in sorted(entries):
+        source = os.path.join(site_dir, "trees", entry + ".tree")
+        if is_english(entry) or not os.path.isfile(source):
+            continue
+        text = read(source)
+        metas = tree_metas(entry)
+        if not TREE_PERSON.search(text) and not metas.get("author"):
+            continue
+        title = page_title(read(os.path.join(output, entry, "index.html")), entry)
+        if TREE_PERSON.search(text):
+            PEOPLE.setdefault(name_key(title), entry)
+        if metas.get("author"):
+            WORKS.append({"entry": entry, "title": title, "authors": {name_key(a) for a in metas["author"]},
+                          "year": (metas.get("publication-year") or [""])[0], "venue": (metas.get("venue") or [""])[0]})
+
+
+def person_works(entry, english=False):
+    keys = {key for key, person in PEOPLE.items() if person == entry}
+    works = sorted((w for w in WORKS if w["authors"] & keys and w["entry"] != entry), key=lambda w: w["title"])
+    works.sort(key=lambda w: w["year"], reverse=True)
+    if not works:
+        return ""
+    rows = "".join(
+        '<li><span class="work-year">%s</span><span class="work-what"><a class="link local" href="%s">%s</a>%s</span></li>'
+        % (html.escape(w["year"]), html.escape(path(w["entry"]), quote=True), html.escape(w["title"]),
+           '<span class="work-venue"> · %s</span>' % html.escape(w["venue"]) if w["venue"] else "")
+        for w in works)
+    return '<div class="person-works"><div class="person-works-title">%s</div><ul class="person-works-list">%s</ul></div>' % (
+        "Works" if english else "著作", rows)
+
+
+def mark_person(page, english=False):
+    def works(m):
+        slug = re.search(r'class="slug"\s+href="/([^"/?#]+)', m.group(2))
+        return m.group(1) + (person_works(slug.group(1), english) if slug else "")
+    return PERSON_HEADER.sub(works, page)
 
 
 # A bookshelf, the tree of taxon Books: under its heading, every book note of
@@ -672,6 +746,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     page = mark_timeline(page, english)
     page = mark_book(page, english)
     page = mark_bookshelf(page, books, english)
+    page = mark_person(page, english)
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
     page = FORESTER_SHARE.sub("", page[:end]) + page[end:]
@@ -711,6 +786,7 @@ def main():
                if os.path.isfile(os.path.join(output, entry, "index.html"))
                and MAIN_WRAPPER.search(read(os.path.join(output, entry, "index.html")))}
 
+    gather_people(entries)  # before the books: their records link the authors
     books = gather_books(entries)
     written = 0
     home_page = None

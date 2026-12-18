@@ -437,6 +437,30 @@ html { scroll-behavior: smooth; }
   .book-fields li { grid-template-columns: 3.5em minmax(0, 1fr); gap: var(--space-2); }
 }
 
+/* ── Person ─────────────────────────────────────────────────────────────── */
+
+/* An author's page (taxon Person) lists their works under its heading, which
+   decorate.py builds from every tree that names them as a citation author:
+   one per row between rules like the book record, the year in a column of
+   its own in ink-muted, then the title and, after " · ", the venue. */
+.person-works { margin: var(--space-4) 0 var(--space-6); }
+.person-works-title { margin-bottom: var(--space-1); color: var(--ink-muted); font-weight: 700; }
+.person-works-list { list-style: none; margin: 0; padding: 0; }
+.person-works-list li {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+.person-works-list li:last-child { border-bottom: 1px solid var(--line); }
+.work-year { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.work-venue { color: var(--ink-muted); }
+@media (max-width: 30rem) {
+  .person-works-list li { grid-template-columns: 3.5em minmax(0, 1fr); gap: var(--space-2); }
+}
+
 /* ── Bookshelf ──────────────────────────────────────────────────────────── */
 
 /* A bookshelf (taxon Books) lists every book note under its heading, which
