@@ -27,9 +27,10 @@ wrote between the tags:
 - on every tree's <section>, data-taxon="contact" for a tree whose taxon is
   Contact, so the theme can style a kind of tree (Forester writes the taxon
   only as heading text);
-- in a "> [!career]" callout, the period that opens each item ("2026年4月–"
-  or "Apr 2023–Mar 2026") wrapped in .career-date and the rest in
-  .career-what, so the theme can set the two in columns;
+- in a "> [!career]" or "> [!timeline]" callout, the period or date that
+  opens each item ("2026年4月–", "Apr 2023–Mar 2026", "2026-12-11") wrapped
+  in .career-date and the rest in .career-what, so the theme can set the two
+  in columns;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -262,9 +263,11 @@ def mark_taxa(page):
 # as the vault's ORCID sync writes them: "2023年4月–2026年3月 ...",
 # "2026年4月– ...", "Apr 2023–Mar 2026 ...", "Mar 2026 ...". The period and
 # the rest of the item are each wrapped, so the theme can set them in two
-# columns, the way it sets the contact list.
-CAREER = re.compile(r'(<blockquote\b[^>]*data-callout="career"[^>]*>)(.*?)(</blockquote>)', re.S)
-CAREER_DATE = r'(?:\d{4}年(?:\d{1,2}月)?|(?:[A-Z][a-z]{2} )?\d{4})'
+# columns, the way it sets the contact list. A timeline callout,
+# "> [!timeline]", is set the same way; its items open with a day,
+# "2026-12-11 ..." (the notes index lists writings newest first).
+CAREER = re.compile(r'(<blockquote\b[^>]*data-callout="(?:career|timeline)"[^>]*>)(.*?)(</blockquote>)', re.S)
+CAREER_DATE = r'(?:\d{4}-\d{2}(?:-\d{2})?|\d{4}年(?:\d{1,2}月(?:\d{1,2}日)?)?|(?:[A-Z][a-z]{2} (?:\d{1,2}, )?)?\d{4})'
 CAREER_ITEM = re.compile(r'<li>\s*(%s(?:(?:–|&#8211;|&ndash;)(?:%s)?)?)\s+(.*?)\s*</li>' % (CAREER_DATE, CAREER_DATE), re.S)
 
 
