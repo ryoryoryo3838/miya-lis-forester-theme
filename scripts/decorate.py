@@ -23,6 +23,10 @@ wrote between the tags:
 - on every tree's <section>, data-taxon="contact" for a tree whose taxon is
   Contact, so the theme can style a kind of tree (Forester writes the taxon
   only as heading text);
+- in a "> [!career]" callout, the period that opens each item ("2026年4月–"
+  or "Apr 2023–Mar 2026") wrapped in .career-date, and an item whose period
+  has no end marked .career-ongoing, so the theme can set the periods in a
+  column of their own beside a timeline;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -251,6 +255,24 @@ def mark_taxa(page):
         html.escape(re.sub(r"\s+", "-", m.group(2).strip().lower()), quote=True), m.group(1), m.group(2)), page)
 
 
+# A career callout, "> [!career]", holds lists whose items open with a period,
+# as the vault's ORCID sync writes them: "2023年4月–2026年3月 ...",
+# "2026年4月– ...", "Apr 2023–Mar 2026 ...", "Mar 2026 ...". The period is
+# wrapped so the theme can set it in a column, and an item whose period is
+# still open is marked as ongoing.
+CAREER = re.compile(r'(<blockquote\b[^>]*data-callout="career"[^>]*>)(.*?)(</blockquote>)', re.S)
+CAREER_DATE = r'(?:\d{4}年(?:\d{1,2}月)?|(?:[A-Z][a-z]{2} )?\d{4})'
+CAREER_ITEM = re.compile(r'<li>(\s*)(%s(?:(?:–|&#8211;|&ndash;)(%s)?)?)(?=\s)' % (CAREER_DATE, CAREER_DATE))
+
+
+def mark_career(page):
+    def item(m):
+        ongoing = m.group(3) is None and m.group(2) != re.match(CAREER_DATE, m.group(2)).group(0)
+        cls = ' class="career-ongoing"' if ongoing else ""
+        return '<li%s>%s<span class="career-date">%s</span>' % (cls, m.group(1), m.group(2))
+    return CAREER.sub(lambda m: m.group(1) + CAREER_ITEM.sub(item, m.group(2)) + m.group(3), page)
+
+
 # The pages that open with the profile of the person this site belongs to: the
 # About tree itself and Home, which embeds it without its heading. The profile
 # is whatever stands before the first subtree, or the end of the block it is
@@ -411,6 +433,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     english = is_english(entry)
     head = share_head(page, canonical, title, share_title, og_type, entry, other) + THEME_HEAD
     page = mark_taxa(page)  # before side_view copies the backmatter
+    page = mark_career(page)
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
     page = FORESTER_SHARE.sub("", page[:end]) + page[end:]

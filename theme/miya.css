@@ -336,6 +336,74 @@ html { scroll-behavior: smooth; }
 .callout:is([data-callout="columns"], [data-callout="columns-3"]) > :last-child { margin-bottom: 0; }
 .callout:is([data-callout="columns"], [data-callout="columns-3"]) :is(li, p) { break-inside: avoid; }
 
+/* ── Career ───────────────────────────────────────────────────────────────── */
+
+/* An Obsidian callout of the kind career, "> [!career]", draws the lists it
+   holds as a timeline: a rule down the left, a dot on it for each item, and
+   the period that opens each item (decorate.py wraps it in .career-date) in a
+   column of its own beside the rest. An item still going on, whose period has
+   no end (.career-ongoing), has its dot filled in green; a finished one is a
+   ring. No frame and no title, like columns. On a phone the period stands
+   above the rest of its item. */
+.callout[data-callout="career"] {
+  --career-dot: 0.7em;
+  --career-rail: 1.6em;
+  --career-date: 12.5em;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+  font-style: normal;
+}
+.callout[data-callout="career"] > .callout-title { display: none; }
+.callout[data-callout="career"] > .callout-title + * { margin-top: 0; }
+.callout[data-callout="career"] > :last-child { margin-bottom: 0; }
+.callout[data-callout="career"] ul { list-style: none; padding-left: 0; }
+.callout[data-callout="career"] li {
+  position: relative;
+  padding: var(--space-1) 0 var(--space-1) calc(var(--career-rail) + var(--career-date));
+}
+/* The rail, one piece per item, from the middle of the first dot to the
+   middle of the last. */
+.callout[data-callout="career"] li::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--career-dot) / 2 - 1px);
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+}
+.callout[data-callout="career"] li:first-child::after { top: calc(var(--space-1) + 0.775em); }
+.callout[data-callout="career"] li:last-child::after { bottom: calc(100% - var(--space-1) - 0.775em); }
+.callout[data-callout="career"] li:only-child::after { display: none; }
+.callout[data-callout="career"] li::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: calc(var(--space-1) + 0.775em - var(--career-dot) / 2);
+  box-sizing: border-box;
+  width: var(--career-dot);
+  height: var(--career-dot);
+  border: 2px solid var(--green);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+}
+.callout[data-callout="career"] li.career-ongoing::before { background: var(--green); }
+.callout[data-callout="career"] .career-date {
+  position: absolute;
+  left: var(--career-rail);
+  width: var(--career-date);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.callout[data-callout="career"] li.career-ongoing .career-date { color: var(--green); }
+@media (max-width: 30rem) {
+  .callout[data-callout="career"] li { padding-left: var(--career-rail); }
+  .callout[data-callout="career"] .career-date { position: static; display: block; width: auto; }
+}
+
 /* ── Contact ──────────────────────────────────────────────────────────────── */
 
 /* A tree with the taxon Contact (decorate.py marks its section) lists one
