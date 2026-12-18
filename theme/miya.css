@@ -386,6 +386,44 @@ html { scroll-behavior: smooth; }
   .callout[data-callout="career"] li { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 
+/* ── Book ───────────────────────────────────────────────────────────────── */
+
+/* A book note (taxon Book) opens with its record, which decorate.py builds
+   under the heading: the cover in a 1px line frame and beside it the
+   bibliographic fields, one per row between rules like the career list,
+   the field name in ink-muted. Without a cover the rows take the width. */
+.book-record {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+  margin: var(--space-4) 0 var(--space-6);
+}
+.book-record:not(:has(.book-cover)) { grid-template-columns: minmax(0, 1fr); }
+.book-cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+.book-fields { list-style: none; margin: 0; padding: 0; }
+.book-fields li {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.book-fields li:last-child { border-bottom: 1px solid var(--line); }
+.book-field { color: var(--ink-muted); white-space: nowrap; }
+.book-value { font-variant-numeric: tabular-nums; }
+@media (max-width: 30rem) {
+  .book-record { grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--space-4); }
+  .book-fields li { grid-template-columns: 3.5em minmax(0, 1fr); gap: var(--space-2); }
+}
+
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
 
 /* "> [!timeline]", the notes index: a bullet list of writings under an item

@@ -33,6 +33,10 @@ wrote between the tags:
 - in a "> [!timeline]" callout (the notes index, a bullet list by year),
   the year and the day that opens each item set as taxa ("2026.",
   "12月11日. title") and the venue after its " · " put on a line below;
+- on a book note (taxon Book), its record under the heading: the cover
+  (the image its content opens with, from the note's cover property) beside
+  the authors, publisher, year, ISBN and catalogue record, one per row, read
+  from the tree's source since Forester renders only some \\meta;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -326,6 +330,78 @@ def mark_timeline(page, english=False):
     return TIMELINE.sub(items, page)
 
 
+# A book note, a tree of taxon Book (the plugin's fetch-book writes one from
+# an ISBN), opens with its bibliographic record: the cover, when the note's
+# body opens with it, beside the book's authors, publisher, year, ISBN and
+# catalogue record, one field per row between rules, set like the career
+# list. Forester renders only some \meta (venue, external) and forest.json
+# keeps one value per key, so the record is read from the tree's own source,
+# trees/<id>.tree, where tree_of_md writes every value; venue and external
+# then leave the meta line, since the record shows them.
+BOOK_HEADER = re.compile(r'(<section data-taxon="book"[^>]*>\s*<header>)(.*?)(</header>)'
+                         r'(?:(\s*<div\s+class="mainmatter">\s*)((?:<p[^>]*>\s*)?(<img\b[^>]*>)(?:\s*</img>)?(?:\s*</p>)?)?)?', re.S)
+TREE_META = re.compile(r'\\meta\{([A-Za-z0-9-]+)\}\{((?:\\verbFMD\|.FMD|\\%|[^{}\\])*)\}', re.S)
+BOOK_FIELDS = (("author", "著者", "Author"), ("venue", "出版", "Publisher"),
+               ("publication-year", "出版年", "Year"), ("isbn", "ISBN", "ISBN"),
+               ("external", "書誌", "Record"))
+RECORD_HOSTS = {"ndlsearch.ndl.go.jp": "NDLサーチ", "ci.nii.ac.jp": "CiNii Books", "www.hanmoto.com": "版元ドットコム"}
+
+
+def tree_metas(tree_id):
+    """Every \\meta of a tree in source order, as {key: [values]}."""
+    path = os.path.join(site_dir, "trees", tree_id + ".tree")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", tree_id) or not os.path.isfile(path):
+        return {}
+    metas = {}
+    for key, value in TREE_META.findall(read(path)):
+        value = re.sub(r"\\verbFMD\|(.)FMD", r"\1", value).replace("\\%", "%").strip()
+        if value:
+            metas.setdefault(key, []).append(value)
+    return metas
+
+
+def isbn_text(value):
+    digits = re.sub(r"[^0-9X]", "", value.upper())
+    return digits if len(digits) in (10, 13) else value
+
+
+def book_record(metas, cover, english):
+    rows = []
+    for key, ja, en in BOOK_FIELDS:
+        values = metas.get(key)
+        if not values:
+            continue
+        if key == "external":
+            url = values[0]
+            host = re.match(r"https?://([^/]+)", url)
+            label = RECORD_HOSTS.get(host.group(1), host.group(1)) if host else url
+            value = '<a class="link external" href="%s">%s</a>' % (html.escape(url, quote=True), html.escape(label))
+        elif key == "isbn":
+            value = html.escape(isbn_text(values[0]))
+        else:
+            value = html.escape(", ".join(values))
+        rows.append('<li><span class="book-field">%s</span><span class="book-value">%s</span></li>'
+                    % (en if english else ja, value))
+    if not rows and not cover:
+        return ""
+    cover = re.sub(r"^<img\b", '<img class="book-cover"', cover) if cover else ""
+    fields = '<ul class="book-fields">%s</ul>' % "".join(rows) if rows else ""
+    return '<div class="book-record">%s%s</div>' % (cover, fields)
+
+
+def mark_book(page, english=False):
+    def record(m):
+        header = m.group(2)
+        slug = re.search(r'class="slug"\s+href="/([^"/?#]+)', header)
+        metas = tree_metas(slug.group(1)) if slug else {}
+        for key in ("venue", "external"):
+            for value in metas.get(key, []):
+                value = re.escape(html.escape(value, quote=False))
+                header = re.sub(r'<li\s+class="meta-item">(?:<a[^>]*>%s</a>|%s)</li>' % (value, value), "", header)
+        return m.group(1) + header + m.group(3) + book_record(metas, m.group(6), english) + (m.group(4) or "")
+    return BOOK_HEADER.sub(record, page)
+
+
 # The pages that open with the profile of the person this site belongs to: the
 # About tree itself and Home, which embeds it without its heading. The profile
 # is whatever stands before the first subtree, or the end of the block it is
@@ -518,6 +594,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     page = mark_taxa(page)  # before side_view copies the backmatter
     page = mark_career(page)
     page = mark_timeline(page, english)
+    page = mark_book(page, english)
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
     page = FORESTER_SHARE.sub("", page[:end]) + page[end:]
