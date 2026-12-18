@@ -487,9 +487,9 @@ def side_view(page, nav_part, other=None):
     after the other in a column to the right of the page, reached by
     bracketed vertical links on its edge, in sight beside the page. Copies,
     so the wide layout keeps Forester's own; their ids are dropped so each
-    anchor stays unique. Returns the side view, the navigation above the
-    page, and [Navigation], which goes beside the site name and scrolls up
-    to it."""
+    anchor stays unique. Returns the side view, the same tabs for the page's
+    left edge, the navigation above the page, and [Navigation], which goes
+    beside the site name and scrolls up to it."""
     parts = []
     toc = TOC.search(page)
     if toc:
@@ -498,15 +498,19 @@ def side_view(page, nav_part, other=None):
         parts.append((name.lower(), name, section, " side-part--narrow"))
     links = lambda cls: "".join('<a class="%s side-tab--%s" href="#side-%s">[%s]</a>' % (cls, key, key, name)
                                 for key, name, _, _ in parts)
+    # The tabs stand on both edges of the page, and [Back to page] on both
+    # edges of the side view, so either thumb reaches them.
+    strip = ('%s<a class="side-tab back-to-top" href="#home-link">[Back to top]</a>' % links("side-tab"))
+    back = '<a class="side-tab side-back--narrow%s" href="#page-edge">[Back to page]</a>'
     view = (
         '<aside class="side-view" aria-label="Navigation and contents">'
-        '<nav class="side-strip" aria-label="Jump to">%s'
-        '<a class="side-tab back-to-top" href="#home-link">[Back to top]</a></nav><div class="side-body">'
-        '<a class="side-tab side-back--narrow" href="#page-view">[Back to page]</a>'
-        '<div class="side-parts">%s</div></div></aside>'
-    ) % (links("side-tab"),
+        '<nav class="side-strip" aria-label="Jump to">%s</nav><div class="side-body">%s'
+        '<div class="side-parts">%s</div>%s</div></aside>'
+    ) % (strip, back % "",
          "".join('<section class="side-part%s" id="side-%s">%s</section>' % (cls, key, body)
-                 for key, _, body, cls in parts))
+                 for key, _, body, cls in parts),
+         back % " side-back--right")
+    edge = '<nav class="side-strip side-strip--left" id="page-edge" aria-label="Jump to">%s</nav>' % strip
     nav_top = '<nav class="nav-top" id="nav-top" aria-label="Navigation">%s</nav>' % nav_part
     # [Navigation] beside the site name scrolls up to the navigation above the page.
     # [ EN / JP ] after it: this page's language underlined, the other a
@@ -522,7 +526,7 @@ def side_view(page, nav_part, other=None):
                 html.escape(path(other, lang), quote=True), lang, lang, label)
         switch = ('<span class="side-tab side-tab--lang" role="group" aria-label="Language">[ %s / %s ]</span>'
                   % (choice("en", "EN"), choice("ja", "JP")))
-    return view, nav_top, ('<div class="side-tabs">'
+    return view, edge, nav_top, ('<div class="side-tabs">'
                            '<a class="side-tab side-tab--nav" href="#nav-top">[Navigation]</a>%s</div>' % switch)
 
 
@@ -601,7 +605,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     page, titles = re.subn(r"<title>.*?</title>", "", page, count=1, flags=re.S)
     page, heads = re.subn(r"</head>", lambda _: head + "</head>", page, count=1)
     page, bodies = re.subn(r"<body>", lambda _: body, page, count=1)
-    view, nav_top, tabs = side_view(page, shell, other)
+    view, edge, nav_top, tabs = side_view(page, shell, other)
     # Wide screens: [Back to top], back to the site-name line; it shows at the
     # foot of the window once the page is scrolled (added after the side view
     # copies the table of contents).
@@ -614,7 +618,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     page, closes = re.subn(r"</main>(?![\s\S]*</main>)", lambda _: "</main></div>" + view, page, count=1)
     if (logos, closes) != (1, 1):
         raise SystemExit("decorate.py: no Forester home link or grid in %s" % canonical)
-    shell = '<div class="page-view" id="page-view">' + nav_top
+    shell = edge + '<div class="page-view" id="page-view">' + nav_top
     page, mains = re.subn(r'<div\s+id="main-wrapper">', lambda m: m.group(0) + shell, page, count=1)
     if not english:
         page = japanese(page)
@@ -687,10 +691,10 @@ def main():
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
         '<meta name="robots" content="noindex"><title>Not found — %s</title>'
         '<link rel="stylesheet" href="/style.css">%s</head>'
-        '<body class="miya-native"><div id="main-wrapper"><div class="page-view" id="page-view">'
+        '<body class="miya-native"><div id="main-wrapper">%s<div class="page-view" id="page-view">'
         '%s<header class="header"><nav id="home-link" class="nav"><div class="logo"><a href="/">« %s</a></div></nav></header>'
         '<main id="grid-wrapper"><article>%s</article></main></div>%s</div></body></html>\n'
-    ) % ((SITE_NAME, THEME_HEAD) + (lambda v: (v[1], SITE_NAME, missing, v[0]))(
+    ) % ((SITE_NAME, THEME_HEAD) + (lambda v: (v[1], v[2], SITE_NAME, missing, v[0]))(
         side_view("", navigation(template, links, None)))))
 
     print("decorate.py: %d trees, the site root and 404.html" % written)
