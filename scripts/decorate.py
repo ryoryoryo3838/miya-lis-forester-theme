@@ -289,13 +289,14 @@ def mark_career(page):
 #
 # It is set the way Forester sets a tree's heading, the year and the day as
 # taxa: the year item reads "2026." (.timeline-year), and an item that opens
-# with a day reads "12月11日. title" (.timeline-title, the day in a
+# with a day reads "12月11日. title" (or, opening with a month, 2026-03,
+# "3月. title") (.timeline-title, the day in a
 # span.taxon around a <time>), with what follows its last " · " on a line of
 # its own below (.timeline-meta > .timeline-venue). Nested items are left as
 # they are.
 TIMELINE = re.compile(r'(<blockquote\b[^>]*data-callout="timeline"[^>]*>)(.*?)(</blockquote>)', re.S)
 TIMELINE_YEAR = re.compile(r'<li>(\s*(?:<p>\s*)?)(\d{4})(\s*(?:</p>\s*)?)(?=<(?:ul|ol)\b)', re.S)
-TIMELINE_DAY = re.compile(r'<li>\s*(?:<p>\s*)?(\d{4})-(\d{2})-(\d{2})\s+', re.S)
+TIMELINE_DAY = re.compile(r'<li>\s*(?:<p>\s*)?(\d{4})-(\d{2})(?:-(\d{2}))?\s+', re.S)
 TIMELINE_END = re.compile(r'\s*(?:</p>\s*)?(?=<(?:ul|ol|/li)\b)', re.S)
 TIMELINE_VENUE = re.compile(r'\s+(?:·|&middot;|&#183;)\s+([^<>]*?)\s*$', re.S)
 SHORT_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -314,10 +315,14 @@ def timeline_item(body, english):
             title = title[:venue.start()]
             meta = '<span class="timeline-meta"><span class="timeline-venue">%s</span></span>' % venue.group(1)
         year, month, date = day.groups()
-        label = "%s %d" % (SHORT_MONTHS[int(month) - 1], int(date)) if english else "%d月%d日" % (int(month), int(date))
+        name = SHORT_MONTHS[int(month) - 1] if english else "%d月" % int(month)
+        if date:
+            label = "%s %d" % (name, int(date)) if english else "%s%d日" % (name, int(date))
+        else:
+            label = name
         out.append(body[at:day.start()])
-        out.append('<li><span class="timeline-title"><span class="taxon"><time datetime="%s-%s-%s">%s</time>.</span> %s</span>%s'
-                   % (year, month, date, label, title.strip(), meta))
+        out.append('<li><span class="timeline-title"><span class="taxon"><time datetime="%s">%s</time>.</span> %s</span>%s'
+                   % ("-".join(x for x in (year, month, date) if x), label, title.strip(), meta))
         at = end.end()
     out.append(body[at:])
     return "".join(out)
