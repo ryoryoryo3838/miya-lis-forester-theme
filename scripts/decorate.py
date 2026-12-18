@@ -294,7 +294,7 @@ TIMELINE_YEAR = re.compile(r'<li>(\s*(?:<p>\s*)?)(\d{4})(\s*(?:</p>\s*)?)(?=<(?:
 TIMELINE_DAY = re.compile(r'<li>\s*(?:<p>\s*)?(\d{4})-(\d{2})-(\d{2})\s+', re.S)
 TIMELINE_END = re.compile(r'\s*(?:</p>\s*)?(?=<(?:ul|ol|/li)\b)', re.S)
 TIMELINE_VENUE = re.compile(r'\s+(?:·|&middot;|&#183;)\s+([^<>]*?)\s*$', re.S)
-MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+SHORT_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
 def timeline_item(body, english):
@@ -310,7 +310,7 @@ def timeline_item(body, english):
             title = title[:venue.start()]
             meta = '<span class="timeline-meta"><span class="timeline-venue">%s</span></span>' % venue.group(1)
         year, month, date = day.groups()
-        label = "%s %d" % (MONTHS[int(month) - 1], int(date)) if english else "%d月%d日" % (int(month), int(date))
+        label = "%s %d" % (SHORT_MONTHS[int(month) - 1], int(date)) if english else "%d月%d日" % (int(month), int(date))
         out.append(body[at:day.start()])
         out.append('<li><span class="timeline-title"><span class="taxon"><time datetime="%s-%s-%s">%s</time>.</span> %s</span>%s'
                    % (year, month, date, label, title.strip(), meta))
