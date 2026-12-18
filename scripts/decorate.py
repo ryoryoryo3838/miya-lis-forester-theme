@@ -503,10 +503,10 @@ def side_view(page, nav_part, other=None):
         parts.append((name.lower(), name, section, " side-part--narrow"))
     links = lambda cls: "".join('<a class="%s side-tab--%s" href="#side-%s">[%s]</a>' % (cls, key, key, name)
                                 for key, name, _, _ in parts)
-    # The tabs stand on both edges of the page, and [Back to page] on both
-    # edges of the side view, so either thumb reaches them.
+    # On a computer the tabs also stand on the page's left edge, and [Back to
+    # page] also on the side view's right edge (miya.css shows them there).
     strip = ('%s<a class="side-tab back-to-top" href="#home-link">[Back to top]</a>' % links("side-tab"))
-    back = '<a class="side-tab side-back--narrow%s" href="#page-edge">[Back to page]</a>'
+    back = '<a class="side-tab side-back--narrow%s" href="#page-view">[Back to page]</a>'
     view = (
         '<aside class="side-view" aria-label="Navigation and contents">'
         '<nav class="side-strip" aria-label="Jump to">%s</nav><div class="side-body">%s'
@@ -515,7 +515,7 @@ def side_view(page, nav_part, other=None):
          "".join('<section class="side-part%s" id="side-%s">%s</section>' % (cls, key, body)
                  for key, _, body, cls in parts),
          back % " side-back--right")
-    edge = '<nav class="side-strip side-strip--left" id="page-edge" aria-label="Jump to">%s</nav>' % strip
+    edge = '<nav class="side-strip side-strip--left" aria-label="Jump to">%s</nav>' % strip
     nav_top = '<nav class="nav-top" id="nav-top" aria-label="Navigation">%s</nav>' % nav_part
     # [Navigation] beside the site name scrolls up to the navigation above the page.
     # [ EN / JP ] after it: this page's language underlined, the other a
