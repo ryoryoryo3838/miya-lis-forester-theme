@@ -27,10 +27,12 @@ wrote between the tags:
 - on every tree's <section>, data-taxon="contact" for a tree whose taxon is
   Contact, so the theme can style a kind of tree (Forester writes the taxon
   only as heading text);
-- in a "> [!career]" or "> [!timeline]" callout, the period or date that
-  opens each item ("2026年4月–", "Apr 2023–Mar 2026", "2026-12-11") wrapped
-  in .career-date and the rest in .career-what, so the theme can set the two
-  in columns;
+- in a "> [!career]" callout, the period that opens each item ("2026年4月–"
+  or "Apr 2023–Mar 2026") wrapped in .career-date and the rest in
+  .career-what, so the theme can set the two in columns;
+- in a "> [!timeline]" callout (the notes index, a bullet list by year),
+  the year and the day that opens each item set as taxa ("2026.",
+  "12月11日. title") and the venue after its " · " put on a line below;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -263,10 +265,8 @@ def mark_taxa(page):
 # as the vault's ORCID sync writes them: "2023年4月–2026年3月 ...",
 # "2026年4月– ...", "Apr 2023–Mar 2026 ...", "Mar 2026 ...". The period and
 # the rest of the item are each wrapped, so the theme can set them in two
-# columns, the way it sets the contact list. A timeline callout,
-# "> [!timeline]", is set the same way; its items open with a day,
-# "2026-12-11 ..." (the notes index lists writings newest first).
-CAREER = re.compile(r'(<blockquote\b[^>]*data-callout="(?:career|timeline)"[^>]*>)(.*?)(</blockquote>)', re.S)
+# columns, the way it sets the contact list.
+CAREER = re.compile(r'(<blockquote\b[^>]*data-callout="career"[^>]*>)(.*?)(</blockquote>)', re.S)
 CAREER_DATE = r'(?:\d{4}-\d{2}(?:-\d{2})?|\d{4}年(?:\d{1,2}月(?:\d{1,2}日)?)?|(?:[A-Z][a-z]{2} (?:\d{1,2}, )?)?\d{4})'
 CAREER_ITEM = re.compile(r'<li>\s*(%s(?:(?:–|&#8211;|&ndash;)(?:%s)?)?)\s+(.*?)\s*</li>' % (CAREER_DATE, CAREER_DATE), re.S)
 
@@ -274,6 +274,56 @@ CAREER_ITEM = re.compile(r'<li>\s*(%s(?:(?:–|&#8211;|&ndash;)(?:%s)?)?)\s+(.*?
 def mark_career(page):
     item = r'<li><span class="career-date">\1</span><span class="career-what">\2</span></li>'
     return CAREER.sub(lambda m: m.group(1) + CAREER_ITEM.sub(item, m.group(2)) + m.group(3), page)
+
+
+# A timeline callout, "> [!timeline]", the notes index, is a bullet list of
+# writings, newest first, under an item per year:
+#
+#     - 2026
+#         - 2026-12-11 [title](url) · note
+#             - one line on what it is
+#
+# It is set the way Forester sets a tree's heading, the year and the day as
+# taxa: the year item reads "2026." (.timeline-year), and an item that opens
+# with a day reads "12月11日. title" (.timeline-title, the day in a
+# span.taxon around a <time>), with what follows its last " · " on a line of
+# its own below (.timeline-meta > .timeline-venue). Nested items are left as
+# they are.
+TIMELINE = re.compile(r'(<blockquote\b[^>]*data-callout="timeline"[^>]*>)(.*?)(</blockquote>)', re.S)
+TIMELINE_YEAR = re.compile(r'<li>(\s*(?:<p>\s*)?)(\d{4})(\s*(?:</p>\s*)?)(?=<(?:ul|ol)\b)', re.S)
+TIMELINE_DAY = re.compile(r'<li>\s*(?:<p>\s*)?(\d{4})-(\d{2})-(\d{2})\s+', re.S)
+TIMELINE_END = re.compile(r'\s*(?:</p>\s*)?(?=<(?:ul|ol|/li)\b)', re.S)
+TIMELINE_VENUE = re.compile(r'\s+(?:·|&middot;|&#183;)\s+([^<>]*?)\s*$', re.S)
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+
+
+def timeline_item(body, english):
+    out, at = [], 0
+    for day in TIMELINE_DAY.finditer(body):
+        end = TIMELINE_END.search(body, day.end())
+        if not end:
+            continue
+        title = body[day.end():end.start()]
+        venue = TIMELINE_VENUE.search(title)
+        meta = ""
+        if venue and venue.group(1):
+            title = title[:venue.start()]
+            meta = '<span class="timeline-meta"><span class="timeline-venue">%s</span></span>' % venue.group(1)
+        year, month, date = day.groups()
+        label = "%s %d" % (MONTHS[int(month) - 1], int(date)) if english else "%d月%d日" % (int(month), int(date))
+        out.append(body[at:day.start()])
+        out.append('<li><span class="timeline-title"><span class="taxon"><time datetime="%s-%s-%s">%s</time>.</span> %s</span>%s'
+                   % (year, month, date, label, title.strip(), meta))
+        at = end.end()
+    out.append(body[at:])
+    return "".join(out)
+
+
+def mark_timeline(page, english=False):
+    def items(m):
+        body = TIMELINE_YEAR.sub(r'<li><span class="timeline-year"><span class="taxon">\2.</span></span>', m.group(2))
+        return m.group(1) + timeline_item(body, english) + m.group(3)
+    return TIMELINE.sub(items, page)
 
 
 # The pages that open with the profile of the person this site belongs to: the
@@ -467,6 +517,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     head = share_head(page, canonical, title, share_title, og_type, entry, other) + THEME_HEAD
     page = mark_taxa(page)  # before side_view copies the backmatter
     page = mark_career(page)
+    page = mark_timeline(page, english)
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
     page = FORESTER_SHARE.sub("", page[:end]) + page[end:]
