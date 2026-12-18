@@ -17,6 +17,10 @@ jobs:
         env:
           TOKEN: ${{ secrets.SITE_DISPATCH_TOKEN }}
         run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error title=SITE_DISPATCH_TOKEN is not set::Add a fine-grained token for ryoryoryo3838/miya-lis.net (Contents: read and write) as the Actions secret SITE_DISPATCH_TOKEN of this repository. Until then, run miya-lis.net's 'Deploy to Cloudflare Workers' by hand (ref: miya)."
+            exit 1
+          fi
           curl -fsS -X POST \
             -H "Authorization: Bearer $TOKEN" \
             -H "Accept: application/vnd.github+json" \
