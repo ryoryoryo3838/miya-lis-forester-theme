@@ -437,6 +437,91 @@ html { scroll-behavior: smooth; }
   .book-fields li { grid-template-columns: 3.5em minmax(0, 1fr); gap: var(--space-2); }
 }
 
+/* ── Bookshelf ──────────────────────────────────────────────────────────── */
+
+/* A bookshelf (taxon Books) lists every book note under its heading, which
+   decorate.py builds, in one of two views switched with [ 表紙 / 背表紙 ]
+   (side.js keeps the choice; without it the switch stays hidden and the
+   covers show). Covers: each cover stands on the shelf, a 1px rule that runs
+   along the row, in a line frame, with the title and the authors under it; a
+   book with no cover stands as its spine. Spines: every book as its spine,
+   the title and the authors set vertically in a 1px line frame, a little
+   taller or wider from book to book (--spine-h, --spine-w from decorate.py). */
+.bookshelf { margin: var(--space-4) 0 var(--space-6); }
+/* Forester lets the page column shrink to its text; the shelf takes the measure. */
+#grid-wrapper > article:has(.bookshelf) { width: 100%; }
+.bookshelf-views { display: none; margin-bottom: var(--space-3); color: var(--ink-muted); font-weight: 200; }
+.bookshelf.is-switchable .bookshelf-views { display: block; }
+.bookshelf-views button { font: inherit; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; cursor: pointer; }
+.bookshelf-views button:hover, .bookshelf-views button:focus-visible { color: var(--ink); background: var(--green-soft); }
+.bookshelf-views button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+.bookshelf-books { list-style: none; margin: 0; padding: 0; }
+.shelf-link { display: block; color: var(--ink); text-decoration: none; }
+.shelf-spine {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  padding: var(--space-3) 0;
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-bottom: 0;
+  background: var(--surface);
+}
+.shelf-spine-title { flex: 0 1 auto; min-width: 0; min-height: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.shelf-spine-author { flex: none; max-height: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--ink-muted); font: var(--text-small); }
+.shelf-book { min-width: 0; }
+.shelf-link:hover .shelf-spine { background: var(--hover); }
+
+/* Covers */
+.bookshelf[data-view="covers"] .bookshelf-books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr));
+  row-gap: var(--space-6);
+}
+.bookshelf[data-view="covers"] .shelf-link { height: 100%; border-radius: var(--radius-sm); }
+.bookshelf[data-view="covers"] .shelf-link:hover { background: var(--hover); }
+.bookshelf[data-view="covers"] .shelf-stand {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 11rem;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--ink-muted);
+}
+.shelf-cover { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; min-height: 0; border: 1px solid var(--line); }
+.bookshelf[data-view="covers"] .has-cover .shelf-spine { display: none; }
+.bookshelf[data-view="covers"] .shelf-spine { height: 9.5rem; width: 2.4rem; font: var(--text-small); }
+.bookshelf[data-view="covers"] .shelf-spine-title { font-weight: 700; }
+.bookshelf[data-view="covers"] .shelf-spine-author { display: none; }
+.shelf-caption { display: block; padding: var(--space-2) var(--space-3) var(--space-2); }
+.shelf-title { display: block; font-weight: 700; font-size: 14px; line-height: 20px; }
+.shelf-author { display: block; color: var(--ink-muted); font: var(--text-small); }
+
+/* Spines */
+.bookshelf[data-view="spines"] .bookshelf-books { display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: var(--space-6); }
+.bookshelf[data-view="spines"] .shelf-book { padding: 0 1px; border-bottom: 1px solid var(--ink-muted); }
+.bookshelf[data-view="spines"] .shelf-cover,
+.bookshelf[data-view="spines"] .shelf-caption { display: none; }
+.bookshelf[data-view="spines"] .shelf-spine {
+  height: calc(16rem + var(--spine-h, 0) * .5rem);
+  width: calc(2.5rem + var(--spine-w, 0) * .15rem);
+  font-size: 15px;
+}
+@media (max-width: 30rem) {
+  .bookshelf[data-view="covers"] .bookshelf-books { grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 100%), 1fr)); }
+  .bookshelf[data-view="covers"] .shelf-stand { height: 8.5rem; padding: 0 var(--space-2); }
+  .bookshelf[data-view="covers"] .shelf-spine { height: 7.5rem; width: 2rem; }
+  .shelf-caption { padding-inline: var(--space-2); }
+  .bookshelf[data-view="spines"] .shelf-spine {
+    height: calc(14rem + var(--spine-h, 0) * .4rem);
+    width: calc(2.2rem + var(--spine-w, 0) * .15rem);
+    font-size: 14px;
+  }
+}
+
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
 
 /* "> [!timeline]", the notes index: a bullet list of writings under an item

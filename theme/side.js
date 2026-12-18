@@ -104,3 +104,26 @@ function bibtexButtons() {
 }
 bibtexButtons();
 document.addEventListener("htmx:afterSettle", bibtexButtons);
+
+// A bookshelf (taxon Books) shows its books as covers or as spines; the
+// switch above it, [ 表紙 / 背表紙 ], changes the view and remembers it.
+const SHELF_VIEW = "miya-bookshelf-view";
+function bookshelves() {
+  let saved = null;
+  try { saved = localStorage.getItem(SHELF_VIEW); } catch {}
+  for (const shelf of document.querySelectorAll(".bookshelf:not(.is-switchable)")) {
+    const buttons = shelf.querySelectorAll(".bookshelf-views button[data-view]");
+    const show = (view) => {
+      shelf.dataset.view = view;
+      for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+    };
+    if (saved === "covers" || saved === "spines") show(saved); else show(shelf.dataset.view);
+    for (const button of buttons) button.addEventListener("click", () => {
+      show(button.dataset.view);
+      try { localStorage.setItem(SHELF_VIEW, button.dataset.view); } catch {}
+    });
+    shelf.classList.add("is-switchable");
+  }
+}
+bookshelves();
+document.addEventListener("htmx:afterSettle", bookshelves);

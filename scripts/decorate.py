@@ -37,6 +37,8 @@ wrote between the tags:
   (the image its content opens with, from the note's cover property) beside
   the authors, publisher, year, ISBN and catalogue record, one per row, read
   from the tree's source since Forester renders only some \\meta;
+- on a bookshelf (taxon Books), every book note under the heading, as
+  covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ];
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -407,6 +409,71 @@ def mark_book(page, english=False):
     return BOOK_HEADER.sub(record, page)
 
 
+# A bookshelf, the tree of taxon Books: under its heading, every book note of
+# the forest (taxon Book), the most recently made note first, in one of two
+# views the reader switches between with [ 表紙 / 背表紙 ] (side.js keeps the
+# choice): covers standing on a shelf, a 1px rule, with the title and the
+# authors under it, or spines, the title and authors set vertically in a 1px
+# line frame, a little taller or wider from book to book. A book with no cover
+# yet stands as its spine in the covers view too. The books are gathered from
+# the rendered pages (title, cover) and their sources (date, authors) before
+# any page is dressed.
+TREE_TAXON = re.compile(r'\\taxon\{\s*Book\s*\}')
+TREE_DATE = re.compile(r'\\date\{([^{}]*)\}')
+BOOKS_HEADER = re.compile(r'(<section data-taxon="books"[^>]*>\s*<header>.*?</header>)', re.S)
+SHELF_VIEWS = (("covers", "表紙", "Covers"), ("spines", "背表紙", "Spines"))
+
+
+def gather_books(entries):
+    books = []
+    for entry in entries:
+        source = os.path.join(site_dir, "trees", entry + ".tree")
+        if is_english(entry) or not os.path.isfile(source):
+            continue
+        text = read(source)
+        if not TREE_TAXON.search(text):
+            continue
+        page = mark_taxa(read(os.path.join(output, entry, "index.html")))
+        title = re.search(r"<title>(.*?)</title>", page, re.S)
+        title = html.unescape(title.group(1)).strip() if title else entry
+        cover = BOOK_HEADER.search(page)
+        cover = cover and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
+        dates = TREE_DATE.findall(text)
+        books.append({"entry": entry, "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
+                      "date": max(dates) if dates else "", "authors": tree_metas(entry).get("author", [])})
+    books.sort(key=lambda book: book["title"])
+    books.sort(key=lambda book: book["date"], reverse=True)
+    return books
+
+
+def bookshelf(books, english=False):
+    if not books:
+        return ""
+    items = []
+    for book in books:
+        title = html.escape(book["title"])
+        authors = html.escape(", ".join(book["authors"]))
+        # The spine's height and width, from the id, so a book keeps its own.
+        digest = hashlib.sha256(book["entry"].encode()).digest()
+        cover = ('<img class="shelf-cover" src="%s" alt="" loading="lazy">' % html.escape(book["cover"], quote=True)
+                 if book["cover"] else "")
+        items.append(
+            '<li class="shelf-book%s" style="--spine-h:%d;--spine-w:%d">'
+            '<a class="shelf-link" href="%s"><span class="shelf-stand">%s'
+            '<span class="shelf-spine"><span class="shelf-spine-title">%s</span><span class="shelf-spine-author">%s</span></span>'
+            '</span><span class="shelf-caption"><span class="shelf-title">%s</span><span class="shelf-author">%s</span></span></a></li>'
+            % (" has-cover" if cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
+               cover, title, authors, title, authors))
+    views = " / ".join('<button type="button" data-view="%s">%s</button>' % (view, en if english else ja)
+                       for view, ja, en in SHELF_VIEWS)
+    return ('<div class="bookshelf" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
+            '<ul class="bookshelf-books">%s</ul></div>') % ("View" if english else "表示", views, "".join(items))
+
+
+def mark_bookshelf(page, books, english=False):
+    return BOOKS_HEADER.sub(lambda m: m.group(1) + bookshelf(books, english), page)
+
+
 # The pages that open with the profile of the person this site belongs to: the
 # About tree itself and Home, which embeds it without its heading. The profile
 # is whatever stands before the first subtree, or the end of the block it is
@@ -597,13 +664,14 @@ def share_head(page, canonical, title, share_title, og_type, entry=None, other=N
     return "<title>%s</title>" % html.escape(title) + "".join(parts)
 
 
-def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=None, other=None):
+def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=None, other=None, books=()):
     english = is_english(entry)
     head = share_head(page, canonical, title, share_title, og_type, entry, other) + THEME_HEAD
     page = mark_taxa(page)  # before side_view copies the backmatter
     page = mark_career(page)
     page = mark_timeline(page, english)
     page = mark_book(page, english)
+    page = mark_bookshelf(page, books, english)
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
     page = FORESTER_SHARE.sub("", page[:end]) + page[end:]
@@ -643,6 +711,7 @@ def main():
                if os.path.isfile(os.path.join(output, entry, "index.html"))
                and MAIN_WRAPPER.search(read(os.path.join(output, entry, "index.html")))}
 
+    books = gather_books(entries)
     written = 0
     home_page = None
     for entry in sorted(entries):
@@ -672,6 +741,7 @@ def main():
             home=is_home,
             entry=entry,
             other=translation(entry, entries),
+            books=books,
         ))
         written += 1
 
@@ -688,6 +758,7 @@ def main():
         home=True,
         entry=HOME,
         other=translation(HOME, entries),
+        books=books,
     ))
 
     missing = read(os.path.join(layout, "not-found.html"))
