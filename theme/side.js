@@ -62,6 +62,23 @@ document.addEventListener("click", (event) => {
   setTimeout(() => document.getElementById("main-wrapper")?.scrollTo({ left: 0 }), 0);
 });
 
+// Wide screens: Context and Backlinks also stand under the table of contents
+// (decorate.py copies them there); once the page's own backmatter comes into
+// view at its foot, the copies go, so the two are never in sight together.
+let backmatterSeen = null;
+function watchBackmatter() {
+  backmatterSeen?.disconnect();
+  document.body.classList.remove("is-at-backmatter");
+  const footer = document.querySelector("#grid-wrapper > article > footer");
+  if (!footer || !document.querySelector(".side-backmatter")) return;
+  backmatterSeen = new IntersectionObserver(([entry]) => {
+    document.body.classList.toggle("is-at-backmatter", entry.isIntersecting || entry.boundingClientRect.top < 0);
+  });
+  backmatterSeen.observe(footer);
+}
+watchBackmatter();
+document.addEventListener("htmx:afterSettle", watchBackmatter);
+
 // The publications list carries each work's BibTeX as a ```bibtex block (the
 // vault's ORCID sync writes it). Hide it behind a [BibTeX] button that copies
 // it; if copying is not allowed, show the block so it can be copied by hand.

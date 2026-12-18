@@ -19,6 +19,10 @@ wrote between the tags:
   vertical tab at the top of the right edge, as the first children of
   #main-wrapper, so a Forester htmx swap of #main-wrapper brings this page's
   along;
+- on wide screens, the table of contents and, under it, copies of the
+  backmatter's Context and Backlinks in one column beside the page that
+  stays in sight as it scrolls (side.js takes the copies away once the
+  backmatter itself is in view);
 - dates on the meta line in Japanese (2026年8月2日);
 - on every tree's <section>, data-taxon="contact" for a tree whose taxon is
   Contact, so the theme can style a kind of tree (Forester writes the taxon
@@ -312,6 +316,40 @@ def top_sections(html_text):
 
 # Forester's backmatter headings, and the side panel each becomes.
 BACKMATTER = ("Context", "Backlinks", "Related", "References", "Contributions")
+# The parts of it that wide screens also show under the table of contents.
+SIDE_BACKMATTER = ("Context", "Backlinks")
+
+
+def backmatter(page, names):
+    """Copies of the parts of the page's backmatter headed by one of names, as
+    (heading, section), in the page's order; ids are dropped so each anchor
+    stays unique."""
+    footer = FOOTER.search(page)
+    parts = []
+    for section in top_sections(footer.group(1)) if footer else []:
+        heading = re.search(r"<h1>(.*?)</h1>", section, re.S)
+        name = re.sub(r"<[^>]+>", "", heading.group(1)).strip() if heading else ""
+        if name in names:
+            parts.append((name, ID.sub("", section)))
+    return parts
+
+
+def side_column(page):
+    """Wide screens: the table of contents and, under it, copies of the
+    backmatter's Context and Backlinks, in one column to the right of the page
+    that stays in sight as the page scrolls. side.js takes the copies away once
+    the backmatter itself comes into view at the foot of the page. A page with
+    neither keeps Forester's layout."""
+    copies = "".join(section for _, section in backmatter(page, SIDE_BACKMATTER))
+    if copies:
+        copies = '<nav class="side-backmatter" aria-label="Context and backlinks">%s</nav>' % copies
+    toc = TOC.search(page)
+    if toc:
+        return page[:toc.start()] + '<div class="side-column">' + toc.group(0) + copies + "</div>" + page[toc.end():]
+    if not copies:
+        return page
+    return re.sub(r"</article>(?=\s*</main>)", lambda m: m.group(0) + '<div class="side-column">' + copies + "</div>",
+                  page, count=1)
 
 
 def side_view(page, nav_part, other=None):
@@ -327,12 +365,8 @@ def side_view(page, nav_part, other=None):
     toc = TOC.search(page)
     if toc:
         parts.append(("toc", "Table of Contents", ID.sub("", toc.group(1)), " side-part--narrow"))
-    footer = FOOTER.search(page)
-    for section in top_sections(footer.group(1)) if footer else []:
-        heading = re.search(r"<h1>(.*?)</h1>", section, re.S)
-        name = re.sub(r"<[^>]+>", "", heading.group(1)).strip() if heading else ""
-        if name in BACKMATTER:
-            parts.append((name.lower(), name, ID.sub("", section), " side-part--narrow"))
+    for name, section in backmatter(page, BACKMATTER):
+        parts.append((name.lower(), name, section, " side-part--narrow"))
     links = lambda cls: "".join('<a class="%s side-tab--%s" href="#side-%s">[%s]</a>' % (cls, key, key, name)
                                 for key, name, _, _ in parts)
     view = (
@@ -442,6 +476,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     # copies the table of contents).
     page = TOC.sub(lambda m: m.group(0)[:-len("</nav>")]
                    + '<a class="side-tab back-to-top" href="#home-link">[Back to top]</a></nav>', page, count=1)
+    page = side_column(page)
     page = HOME_LINK.sub(lambda m: m.group(1) + "« " + SITE_NAME + m.group(2), page, count=1)
     page, logos = LOGO.subn(lambda m: m.group(0) + tabs, page, count=1)
     # The page and the side view side by side: the page in its own column.

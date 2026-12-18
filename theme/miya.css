@@ -85,6 +85,20 @@ a.slug:hover, a.bullet:hover, .link:hover, .link a:hover, a.orcid:hover, a.doi:h
 nav#toc, nav#toc a { color: var(--ink-muted); }
 nav#toc a.bullet, .side-part a.bullet { color: var(--orange); opacity: 1; }
 
+/* decorate.py sets the table of contents and, under it, copies of the
+   backmatter's Context and Backlinks in one column beside the page, which
+   stays in sight as the page scrolls. Once the backmatter itself comes into
+   view at the foot of the page, side.js sets .is-at-backmatter and the copies
+   fade out, as [Back to top] fades in. Narrow screens have the side view. */
+.side-column { grid-column: 2; align-self: start; position: sticky; top: 1em;
+  max-height: calc(100vh - 2em); overflow-y: auto; scrollbar-width: thin; }
+.side-backmatter { margin-left: 1em; max-width: 40ex; transition: opacity .3s ease, visibility .3s; }
+nav#toc + .side-backmatter { margin-top: 1.5em; }
+.side-backmatter > section + section { margin-top: 1.5em; }
+.side-backmatter > section > header h1 { font-size: 16pt; margin-top: 0; }
+.is-at-backmatter .side-backmatter { opacity: 0; visibility: hidden; }
+@media (max-width: 1000px) { .side-column { display: none; } }
+
 /* ── Navigation ───────────────────────────────────────────────────────────── */
 
 /* decorate.py puts the site navigation above the page (#nav-top) and
