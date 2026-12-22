@@ -42,7 +42,9 @@ wrote between the tags:
   papers) under the heading, one per row;
 - on a bookshelf (taxon Books), every book note under the heading, as
   covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ], and on a
-  record shelf (taxon Records) every record note (taxon Record) likewise;
+  record shelf (taxon Records) every record note (taxon Record) likewise,
+  under the songs last added to a YouTube playlist (最近のfav) when the site
+  has fetched them;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -65,6 +67,7 @@ theme did, so the menu is still edited in the vault.
 
 import hashlib
 import html
+import json
 import os
 import re
 import shutil
@@ -576,8 +579,50 @@ def bookshelf(books, english=False, shelf="books"):
                 " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items))
 
 
+# The songs last added to a YouTube playlist stand above the record shelf, on
+# a shelf of their own that shows sleeves and no text; each sleeve is named to
+# a screen reader and on hover, and opens its song. The site's scripts/favs.py
+# writes them, their pictures' addresses included, to .projection/favs.json;
+# without that file the record shelf stands alone. A YouTube thumbnail, wider
+# than a sleeve, is cut to a square by miya.css (object-fit). The line under
+# the shelf names where the songs and pictures are from, as YouTube asks.
+def recent_favs(english=False):
+    source = os.path.join(site_dir, ".projection", "favs.json")
+    if not os.path.isfile(source):
+        return ""
+    favs = json.loads(read(source))
+    if not favs["songs"]:
+        return ""
+    items = []
+    for song in favs["songs"]:
+        title, artist = html.escape(song["title"], quote=True), html.escape(song["artist"], quote=True)
+        name = "%s — %s" % (title, artist)
+        if song["picture"]:
+            sleeve = '<img class="shelf-cover" src="%s" alt="%s" loading="lazy">' % (html.escape(song["picture"], quote=True), name)
+        else:
+            sleeve = ('<span class="shelf-spine"><span class="shelf-spine-title">%s</span>'
+                      '<span class="shelf-spine-author">%s</span></span>' % (title, artist))
+        items.append('<li class="shelf-book%s"><a class="shelf-link" href="%s" title="%s"><span class="shelf-stand">%s</span></a></li>'
+                     % (" has-cover" if song["picture"] else "", html.escape(song["url"], quote=True), name, sleeve))
+    link = '<span class="link external"><a href="%s">%s</a></span>'
+    note = " · ".join((
+        link % (html.escape(favs["playlist"], quote=True), "YouTube playlist" if english else "YouTubeの再生リスト"),
+        ("Pictures: " if english else "画像: ") + (", " if english else "、").join(favs["sources"]),
+        link % ("https://www.youtube.com/t/terms", "Terms" if english else "規約"),
+        link % ("https://policies.google.com/privacy", "Privacy" if english else "プライバシー")))
+    return ('<h2 class="shelf-heading">%s</h2>'
+            '<div class="bookshelf is-music is-recent" data-view="covers"><ul class="bookshelf-books">%s</ul></div>'
+            '<p class="shelf-note">%s</p>') % ("Recent favourites" if english else "最近のfav", "".join(items), note)
+
+
 def mark_bookshelf(page, books, english=False):
-    return BOOKS_HEADER.sub(lambda m: m.group(1) + bookshelf(books, english, m.group(2)), page)
+    def shelves(m):
+        shelf = bookshelf(books, english, m.group(2))
+        recent = recent_favs(english) if m.group(2) == "records" else ""
+        if recent and shelf:
+            shelf = '<h2 class="shelf-heading">%s</h2>%s' % ("Recommended" if english else "おすすめ", shelf)
+        return m.group(1) + recent + shelf
+    return BOOKS_HEADER.sub(shelves, page)
 
 
 # The pages that open with the profile of the person this site belongs to: the
