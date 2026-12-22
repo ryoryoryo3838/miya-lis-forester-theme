@@ -41,7 +41,8 @@ wrote between the tags:
   on that page, every tree that names them as a citation author (books,
   papers) under the heading, one per row;
 - on a bookshelf (taxon Books), every book note under the heading, as
-  covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ];
+  covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ], and on a
+  record shelf (taxon Records) every record note (taxon Record) likewise;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -349,14 +350,17 @@ def mark_timeline(page, english=False):
 # list. Forester renders only some \meta (venue, external) and forest.json
 # keeps one value per key, so the record is read from the tree's own source,
 # trees/<id>.tree, where tree_of_md writes every value; venue and external
-# then leave the meta line, since the record shows them.
-BOOK_HEADER = re.compile(r'(<section data-taxon="book"[^>]*>\s*<header>)(.*?)(</header>)'
+# then leave the meta line, since the record shows them. A record note, a tree
+# of taxon Record, opens the same way with its sleeve, artists and label.
+BOOK_HEADER = re.compile(r'(<section data-taxon="(?:book|record)"[^>]*>\s*<header>)(.*?)(</header>)'
                          r'(?:(\s*<div\s+class="mainmatter">\s*)((?:<p[^>]*>\s*)?(<img\b[^>]*>)(?:\s*</img>)?(?:\s*</p>)?)?)?', re.S)
 TREE_META = re.compile(r'\\meta\{([A-Za-z0-9-]+)\}\{((?:\\verbFMD\|.FMD|\\%|[^{}\\])*)\}', re.S)
 BOOK_FIELDS = (("author", "著者", "Author"), ("venue", "出版", "Publisher"),
                ("publication-year", "出版年", "Year"), ("isbn", "ISBN", "ISBN"),
                ("external", "書誌", "Record"))
-RECORD_HOSTS = {"ndlsearch.ndl.go.jp": "NDLサーチ", "ci.nii.ac.jp": "CiNii Books", "www.hanmoto.com": "版元ドットコム"}
+RECORD_FIELDS = (("author", "アーティスト", "Artist"), ("venue", "レーベル", "Label"),
+                 ("publication-year", "発売年", "Released"), ("external", "書誌", "Record"))
+RECORD_HOSTS = {"musicbrainz.org": "MusicBrainz", "ndlsearch.ndl.go.jp": "NDLサーチ", "ci.nii.ac.jp": "CiNii Books", "www.hanmoto.com": "版元ドットコム"}
 
 
 def tree_metas(tree_id):
@@ -377,9 +381,9 @@ def isbn_text(value):
     return digits if len(digits) in (10, 13) else value
 
 
-def book_record(metas, cover, english):
+def book_record(metas, cover, english, fields=BOOK_FIELDS, kind=""):
     rows = []
-    for key, ja, en in BOOK_FIELDS:
+    for key, ja, en in fields:
         values = metas.get(key)
         if not values:
             continue
@@ -400,7 +404,7 @@ def book_record(metas, cover, english):
         return ""
     cover = re.sub(r"^<img\b", '<img class="book-cover"', cover) if cover else ""
     fields = '<ul class="book-fields">%s</ul>' % "".join(rows) if rows else ""
-    return '<div class="book-record">%s%s</div>' % (cover, fields)
+    return '<div class="book-record%s">%s%s</div>' % (kind, cover, fields)
 
 
 def mark_book(page, english=False):
@@ -412,7 +416,9 @@ def mark_book(page, english=False):
             for value in metas.get(key, []):
                 value = re.escape(html.escape(value, quote=False))
                 header = re.sub(r'<li\s+class="meta-item">(?:<a[^>]*>%s</a>|%s)</li>' % (value, value), "", header)
-        return m.group(1) + header + m.group(3) + book_record(metas, m.group(6), english) + (m.group(4) or "")
+        music = m.group(1).startswith('<section data-taxon="record"')
+        record = book_record(metas, m.group(6), english, *((RECORD_FIELDS, " is-music") if music else ()))
+        return m.group(1) + header + m.group(3) + record + (m.group(4) or "")
     return BOOK_HEADER.sub(record, page)
 
 
@@ -494,10 +500,16 @@ def mark_person(page, english=False):
 # yet stands as its spine in the covers view too. The books are gathered from
 # the rendered pages (title, cover) and their sources (date, authors) before
 # any page is dressed.
-TREE_TAXON = re.compile(r'\\taxon\{\s*Book\s*\}')
+#
+# A record shelf, the tree of taxon Records, is the same shelf for the record
+# notes (taxon Record), switched with [ ジャケット / 背 ]: sleeves are square and
+# all of one height, and one with no picture is a blank sleeve that carries the
+# title and the artists (miya.css .is-music).
+TREE_TAXON = re.compile(r'\\taxon\{\s*(Book|Record)\s*\}')
 TREE_DATE = re.compile(r'\\date\{([^{}]*)\}')
-BOOKS_HEADER = re.compile(r'(<section data-taxon="books"[^>]*>\s*<header>.*?</header>)', re.S)
-SHELF_VIEWS = (("covers", "表紙", "Covers"), ("spines", "背表紙", "Spines"))
+BOOKS_HEADER = re.compile(r'(<section data-taxon="(books|records)"[^>]*>\s*<header>.*?</header>)', re.S)
+SHELF_VIEWS = {"books": (("covers", "表紙", "Covers"), ("spines", "背表紙", "Spines")),
+               "records": (("covers", "ジャケット", "Sleeves"), ("spines", "背", "Spines"))}
 
 
 def gather_books(entries):
@@ -507,7 +519,8 @@ def gather_books(entries):
         if is_english(entry) or not os.path.isfile(source):
             continue
         text = read(source)
-        if not TREE_TAXON.search(text):
+        taxon = TREE_TAXON.search(text)
+        if not taxon:
             continue
         page = mark_taxa(read(os.path.join(output, entry, "index.html")))
         title = re.search(r"<title>(.*?)</title>", page, re.S)
@@ -515,14 +528,15 @@ def gather_books(entries):
         cover = BOOK_HEADER.search(page)
         cover = cover and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
         dates = TREE_DATE.findall(text)
-        books.append({"entry": entry, "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
+        books.append({"entry": entry, "shelf": taxon.group(1).lower() + "s", "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
                       "date": max(dates) if dates else "", "authors": tree_metas(entry).get("author", [])})
     books.sort(key=lambda book: book["title"])
     books.sort(key=lambda book: book["date"], reverse=True)
     return books
 
 
-def bookshelf(books, english=False):
+def bookshelf(books, english=False, shelf="books"):
+    books = [book for book in books if book["shelf"] == shelf]
     if not books:
         return ""
     items = []
@@ -541,13 +555,14 @@ def bookshelf(books, english=False):
             % (" has-cover" if cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
                cover, title, authors, title, authors))
     views = " / ".join('<button type="button" data-view="%s">%s</button>' % (view, en if english else ja)
-                       for view, ja, en in SHELF_VIEWS)
-    return ('<div class="bookshelf" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
-            '<ul class="bookshelf-books">%s</ul></div>') % ("View" if english else "表示", views, "".join(items))
+                       for view, ja, en in SHELF_VIEWS[shelf])
+    return ('<div class="bookshelf%s" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
+            '<ul class="bookshelf-books">%s</ul></div>') % (
+                " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items))
 
 
 def mark_bookshelf(page, books, english=False):
-    return BOOKS_HEADER.sub(lambda m: m.group(1) + bookshelf(books, english), page)
+    return BOOKS_HEADER.sub(lambda m: m.group(1) + bookshelf(books, english, m.group(2)), page)
 
 
 # The pages that open with the profile of the person this site belongs to: the
