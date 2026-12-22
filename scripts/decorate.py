@@ -41,7 +41,10 @@ wrote between the tags:
   on that page, every tree that names them as a citation author (books,
   papers) under the heading, one per row;
 - on a bookshelf (taxon Books), every book note under the heading, as
-  covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ];
+  covers on a shelf or as spines, switched with [ 表紙 / 背表紙 ], and on a
+  record shelf (taxon Records) every record note (taxon Record) likewise,
+  under the songs last added to a YouTube playlist (最近のfav) when the site
+  has fetched them;
 - on the About and Home pages, the profile that opens them wrapped in
   .portrait, which the theme sets the site owner's drawing beside;
 - on a tree that has a translation — the English one is the same tree with
@@ -64,6 +67,7 @@ theme did, so the menu is still edited in the vault.
 
 import hashlib
 import html
+import json
 import os
 import re
 import shutil
@@ -349,14 +353,17 @@ def mark_timeline(page, english=False):
 # list. Forester renders only some \meta (venue, external) and forest.json
 # keeps one value per key, so the record is read from the tree's own source,
 # trees/<id>.tree, where tree_of_md writes every value; venue and external
-# then leave the meta line, since the record shows them.
-BOOK_HEADER = re.compile(r'(<section data-taxon="book"[^>]*>\s*<header>)(.*?)(</header>)'
+# then leave the meta line, since the record shows them. A record note, a tree
+# of taxon Record, opens the same way with its sleeve, artists and label.
+BOOK_HEADER = re.compile(r'(<section data-taxon="(?:book|record)"[^>]*>\s*<header>)(.*?)(</header>)'
                          r'(?:(\s*<div\s+class="mainmatter">\s*)((?:<p[^>]*>\s*)?(<img\b[^>]*>)(?:\s*</img>)?(?:\s*</p>)?)?)?', re.S)
 TREE_META = re.compile(r'\\meta\{([A-Za-z0-9-]+)\}\{((?:\\verbFMD\|.FMD|\\%|[^{}\\])*)\}', re.S)
 BOOK_FIELDS = (("author", "著者", "Author"), ("venue", "出版", "Publisher"),
                ("publication-year", "出版年", "Year"), ("isbn", "ISBN", "ISBN"),
                ("external", "書誌", "Record"))
-RECORD_HOSTS = {"ndlsearch.ndl.go.jp": "NDLサーチ", "ci.nii.ac.jp": "CiNii Books", "www.hanmoto.com": "版元ドットコム"}
+RECORD_FIELDS = (("author", "アーティスト", "Artist"), ("venue", "レーベル", "Label"),
+                 ("publication-year", "発売年", "Released"), ("external", "書誌", "Record"))
+RECORD_HOSTS = {"musicbrainz.org": "MusicBrainz", "ndlsearch.ndl.go.jp": "NDLサーチ", "ci.nii.ac.jp": "CiNii Books", "www.hanmoto.com": "版元ドットコム"}
 
 
 def tree_metas(tree_id):
@@ -377,9 +384,9 @@ def isbn_text(value):
     return digits if len(digits) in (10, 13) else value
 
 
-def book_record(metas, cover, english):
+def book_record(metas, cover, english, fields=BOOK_FIELDS, kind=""):
     rows = []
-    for key, ja, en in BOOK_FIELDS:
+    for key, ja, en in fields:
         values = metas.get(key)
         if not values:
             continue
@@ -400,7 +407,7 @@ def book_record(metas, cover, english):
         return ""
     cover = re.sub(r"^<img\b", '<img class="book-cover"', cover) if cover else ""
     fields = '<ul class="book-fields">%s</ul>' % "".join(rows) if rows else ""
-    return '<div class="book-record">%s%s</div>' % (cover, fields)
+    return '<div class="book-record%s">%s%s</div>' % (kind, cover, fields)
 
 
 def mark_book(page, english=False):
@@ -412,7 +419,10 @@ def mark_book(page, english=False):
             for value in metas.get(key, []):
                 value = re.escape(html.escape(value, quote=False))
                 header = re.sub(r'<li\s+class="meta-item">(?:<a[^>]*>%s</a>|%s)</li>' % (value, value), "", header)
-        return m.group(1) + header + m.group(3) + book_record(metas, m.group(6), english) + (m.group(4) or "")
+        music = m.group(1).startswith('<section data-taxon="record"')
+        cover = None if slug and slug.group(1) in UNWRITTEN else m.group(6)
+        record = book_record(metas, cover, english, *((RECORD_FIELDS, " is-music") if music else ()))
+        return m.group(1) + header + m.group(3) + record + (m.group(4) or "")
     return BOOK_HEADER.sub(record, page)
 
 
@@ -494,35 +504,57 @@ def mark_person(page, english=False):
 # yet stands as its spine in the covers view too. The books are gathered from
 # the rendered pages (title, cover) and their sources (date, authors) before
 # any page is dressed.
-TREE_TAXON = re.compile(r'\\taxon\{\s*Book\s*\}')
+#
+# A record shelf, the tree of taxon Records, is the same shelf for the record
+# notes (taxon Record), switched with [ ジャケット / 背 ]: sleeves are square and
+# all of one height, and one with no picture is a blank sleeve that carries the
+# title and the artists (miya.css .is-music). A sleeve's picture is shown only
+# for a record whose note says something about it: without notes the picture is
+# left off the shelf and the note's page, and its file off the site.
+TREE_TAXON = re.compile(r'\\taxon\{\s*(Book|Record)\s*\}')
 TREE_DATE = re.compile(r'\\date\{([^{}]*)\}')
-BOOKS_HEADER = re.compile(r'(<section data-taxon="books"[^>]*>\s*<header>.*?</header>)', re.S)
-SHELF_VIEWS = (("covers", "表紙", "Covers"), ("spines", "背表紙", "Spines"))
+BOOKS_HEADER = re.compile(r'(<section data-taxon="(books|records)"[^>]*>\s*<header>.*?</header>)', re.S)
+SHELF_VIEWS = {"books": (("covers", "表紙", "Covers"), ("spines", "背表紙", "Spines")),
+               "records": (("covers", "ジャケット", "Sleeves"), ("spines", "背", "Spines"))}
+
+
+UNWRITTEN = set()  # record notes with nothing written in them
+
+
+def has_notes(page, record):
+    """Whether a rendered note says anything after its record's cover."""
+    body = page[record.end():].split("<footer", 1)[0] if record else ""
+    return bool(html.unescape(re.sub(r"<!--.*?-->|<[^>]*>", "", body, flags=re.S)).strip())
 
 
 def gather_books(entries):
     books = []
+    UNWRITTEN.clear()
     for entry in entries:
         source = os.path.join(site_dir, "trees", entry + ".tree")
         if is_english(entry) or not os.path.isfile(source):
             continue
         text = read(source)
-        if not TREE_TAXON.search(text):
+        taxon = TREE_TAXON.search(text)
+        if not taxon:
             continue
         page = mark_taxa(read(os.path.join(output, entry, "index.html")))
         title = re.search(r"<title>(.*?)</title>", page, re.S)
         title = html.unescape(title.group(1)).strip() if title else entry
         cover = BOOK_HEADER.search(page)
-        cover = cover and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
+        if taxon.group(1) == "Record" and not has_notes(page, cover):
+            UNWRITTEN.add(entry)
+        cover = cover and entry not in UNWRITTEN and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
         dates = TREE_DATE.findall(text)
-        books.append({"entry": entry, "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
+        books.append({"entry": entry, "shelf": taxon.group(1).lower() + "s", "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
                       "date": max(dates) if dates else "", "authors": tree_metas(entry).get("author", [])})
     books.sort(key=lambda book: book["title"])
     books.sort(key=lambda book: book["date"], reverse=True)
     return books
 
 
-def bookshelf(books, english=False):
+def bookshelf(books, english=False, shelf="books"):
+    books = [book for book in books if book["shelf"] == shelf]
     if not books:
         return ""
     items = []
@@ -541,13 +573,56 @@ def bookshelf(books, english=False):
             % (" has-cover" if cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
                cover, title, authors, title, authors))
     views = " / ".join('<button type="button" data-view="%s">%s</button>' % (view, en if english else ja)
-                       for view, ja, en in SHELF_VIEWS)
-    return ('<div class="bookshelf" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
-            '<ul class="bookshelf-books">%s</ul></div>') % ("View" if english else "表示", views, "".join(items))
+                       for view, ja, en in SHELF_VIEWS[shelf])
+    return ('<div class="bookshelf%s" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
+            '<ul class="bookshelf-books">%s</ul></div>') % (
+                " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items))
+
+
+# The songs last added to a YouTube playlist stand above the record shelf, on
+# a shelf of their own that shows sleeves and no text; each sleeve is named to
+# a screen reader and on hover, and opens its song. The site's scripts/favs.py
+# writes them, their pictures' addresses included, to .projection/favs.json;
+# without that file the record shelf stands alone. A YouTube thumbnail, wider
+# than a sleeve, is cut to a square by miya.css (object-fit). The line under
+# the shelf names where the songs and pictures are from, as YouTube asks.
+def recent_favs(english=False):
+    source = os.path.join(site_dir, ".projection", "favs.json")
+    if not os.path.isfile(source):
+        return ""
+    favs = json.loads(read(source))
+    if not favs["songs"]:
+        return ""
+    items = []
+    for song in favs["songs"]:
+        title, artist = html.escape(song["title"], quote=True), html.escape(song["artist"], quote=True)
+        name = "%s — %s" % (title, artist)
+        if song["picture"]:
+            sleeve = '<img class="shelf-cover" src="%s" alt="%s" loading="lazy">' % (html.escape(song["picture"], quote=True), name)
+        else:
+            sleeve = ('<span class="shelf-spine"><span class="shelf-spine-title">%s</span>'
+                      '<span class="shelf-spine-author">%s</span></span>' % (title, artist))
+        items.append('<li class="shelf-book%s"><a class="shelf-link" href="%s" title="%s"><span class="shelf-stand">%s</span></a></li>'
+                     % (" has-cover" if song["picture"] else "", html.escape(song["url"], quote=True), name, sleeve))
+    link = '<span class="link external"><a href="%s">%s</a></span>'
+    note = " · ".join((
+        link % (html.escape(favs["playlist"], quote=True), "YouTube playlist" if english else "YouTubeの再生リスト"),
+        ("Pictures: " if english else "画像: ") + (", " if english else "、").join(favs["sources"]),
+        link % ("https://www.youtube.com/t/terms", "Terms" if english else "規約"),
+        link % ("https://policies.google.com/privacy", "Privacy" if english else "プライバシー")))
+    return ('<h2 class="shelf-heading">%s</h2>'
+            '<div class="bookshelf is-music is-recent" data-view="covers"><ul class="bookshelf-books">%s</ul></div>'
+            '<p class="shelf-note">%s</p>') % ("Recent favourites" if english else "最近のfav", "".join(items), note)
 
 
 def mark_bookshelf(page, books, english=False):
-    return BOOKS_HEADER.sub(lambda m: m.group(1) + bookshelf(books, english), page)
+    def shelves(m):
+        shelf = bookshelf(books, english, m.group(2))
+        recent = recent_favs(english) if m.group(2) == "records" else ""
+        if recent and shelf:
+            shelf = '<h2 class="shelf-heading">%s</h2>%s' % ("Recommended" if english else "おすすめ", shelf)
+        return m.group(1) + recent + shelf
+    return BOOKS_HEADER.sub(shelves, page)
 
 
 # The pages that open with the profile of the person this site belongs to: the
@@ -803,6 +878,22 @@ def write_sitemap(entries):
     return len(pages)
 
 
+def drop_unshown_media():
+    """Remove the pictures of the unwritten records, unless a page still shows them."""
+    withheld = set()
+    for entry in UNWRITTEN:
+        withheld.update(re.findall(r"/media/([0-9a-f]{64}\.jpg)", read(os.path.join(site_dir, "trees", entry + ".tree"))))
+    if not withheld:
+        return
+    for entry in os.listdir(output):
+        page = os.path.join(output, entry, "index.html")
+        if os.path.isfile(page):
+            withheld.difference_update(re.findall(r"/media/([0-9a-f]{64}\.jpg)", read(page)))
+    for name in withheld:
+        if os.path.isfile(os.path.join(output, "media", name)):
+            os.remove(os.path.join(output, "media", name))
+
+
 def main():
     copy_theme()
     template = read(os.path.join(layout, "navigation.html"))
@@ -863,6 +954,8 @@ def main():
         other=translation(HOME, entries),
         books=books,
     ))
+
+    drop_unshown_media()
 
     missing = read(os.path.join(layout, "not-found.html"))
     write(os.path.join(output, "404.html"), (

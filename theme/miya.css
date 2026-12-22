@@ -546,6 +546,61 @@ html { scroll-behavior: smooth; }
   }
 }
 
+/* A record shelf (taxon Records, .is-music) is the same shelf with square
+   sleeves, larger than covers and all of one height. A record with no picture
+   is a blank sleeve that carries its title and artists, in place of the
+   caption; spines are thin and level, as records stand. */
+.is-music.bookshelf[data-view="covers"] .shelf-stand { box-sizing: content-box; height: auto; aspect-ratio: 1; }
+.is-music .shelf-cover { width: 100%; box-sizing: border-box; }
+.is-music.bookshelf[data-view="covers"] .shelf-spine {
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-3);
+  writing-mode: horizontal-tb;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.is-music.bookshelf[data-view="covers"] .shelf-spine-author { display: block; }
+.is-music.bookshelf[data-view="covers"] .shelf-book:not(.has-cover) .shelf-caption { display: none; }
+.is-music .shelf-spine-author { max-height: 50%; }
+.is-music.bookshelf[data-view="spines"] .shelf-spine {
+  height: 18rem;
+  width: calc(1.75rem + var(--spine-w, 0) * .1rem);
+  padding-block: var(--space-3);
+  align-items: center;
+  font-size: 14px;
+}
+/* Records stand three to a shelf, and each shelf is a board with a thickness:
+   two 1px rules across the whole row (each stand draws its share), in the
+   lines the spines are drawn in. */
+.is-music.bookshelf[data-view="covers"] .bookshelf-books { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.is-music.bookshelf[data-view="covers"] .shelf-stand { position: relative; margin-bottom: 7px; }
+.is-music.bookshelf[data-view="covers"] .shelf-stand::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -7px;
+  height: 5px;
+  border-bottom: 1px solid var(--ink-muted);
+}
+/* The songs last added to the playlist (最近のfav), above the record shelf.
+   A YouTube thumbnail is wider than a sleeve and is cut to its middle square. */
+.shelf-heading { margin: var(--space-6) 0 0; font: var(--text-tree-title); }
+.shelf-note { margin: 0; color: var(--ink-muted); font: var(--text-small); }
+.is-recent .shelf-cover { max-height: none; aspect-ratio: 1; object-fit: cover; }
+.is-recent.bookshelf { margin-bottom: var(--space-3); }
+.book-record.is-music { grid-template-columns: 12rem minmax(0, 1fr); }
+.book-record.is-music:not(:has(.book-cover)) { grid-template-columns: minmax(0, 1fr); }
+.is-music .book-fields li { grid-template-columns: 7em minmax(0, 1fr); }
+@media (max-width: 30rem) {
+  .is-music.bookshelf[data-view="covers"] .bookshelf-books { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Two to a shelf: the ninth song would stand alone. */
+  .is-recent .shelf-book:nth-child(9):last-child { display: none; }
+  .is-music.bookshelf[data-view="spines"] .shelf-spine { height: 17rem; }
+  .book-record.is-music { grid-template-columns: minmax(0, 1fr); }
+  .is-music .book-cover { max-width: 14rem; }
+}
+
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
 
 /* "> [!timeline]", the notes index: a bullet list of writings under an item
