@@ -417,7 +417,8 @@ def mark_book(page, english=False):
                 value = re.escape(html.escape(value, quote=False))
                 header = re.sub(r'<li\s+class="meta-item">(?:<a[^>]*>%s</a>|%s)</li>' % (value, value), "", header)
         music = m.group(1).startswith('<section data-taxon="record"')
-        record = book_record(metas, m.group(6), english, *((RECORD_FIELDS, " is-music") if music else ()))
+        cover = None if slug and slug.group(1) in UNWRITTEN else m.group(6)
+        record = book_record(metas, cover, english, *((RECORD_FIELDS, " is-music") if music else ()))
         return m.group(1) + header + m.group(3) + record + (m.group(4) or "")
     return BOOK_HEADER.sub(record, page)
 
@@ -504,7 +505,9 @@ def mark_person(page, english=False):
 # A record shelf, the tree of taxon Records, is the same shelf for the record
 # notes (taxon Record), switched with [ ジャケット / 背 ]: sleeves are square and
 # all of one height, and one with no picture is a blank sleeve that carries the
-# title and the artists (miya.css .is-music).
+# title and the artists (miya.css .is-music). A sleeve's picture is shown only
+# for a record whose note says something about it: without notes the picture is
+# left off the shelf and the note's page, and its file off the site.
 TREE_TAXON = re.compile(r'\\taxon\{\s*(Book|Record)\s*\}')
 TREE_DATE = re.compile(r'\\date\{([^{}]*)\}')
 BOOKS_HEADER = re.compile(r'(<section data-taxon="(books|records)"[^>]*>\s*<header>.*?</header>)', re.S)
@@ -512,8 +515,18 @@ SHELF_VIEWS = {"books": (("covers", "表紙", "Covers"), ("spines", "背表紙",
                "records": (("covers", "ジャケット", "Sleeves"), ("spines", "背", "Spines"))}
 
 
+UNWRITTEN = set()  # record notes with nothing written in them
+
+
+def has_notes(page, record):
+    """Whether a rendered note says anything after its record's cover."""
+    body = page[record.end():].split("<footer", 1)[0] if record else ""
+    return bool(html.unescape(re.sub(r"<!--.*?-->|<[^>]*>", "", body, flags=re.S)).strip())
+
+
 def gather_books(entries):
     books = []
+    UNWRITTEN.clear()
     for entry in entries:
         source = os.path.join(site_dir, "trees", entry + ".tree")
         if is_english(entry) or not os.path.isfile(source):
@@ -526,7 +539,9 @@ def gather_books(entries):
         title = re.search(r"<title>(.*?)</title>", page, re.S)
         title = html.unescape(title.group(1)).strip() if title else entry
         cover = BOOK_HEADER.search(page)
-        cover = cover and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
+        if taxon.group(1) == "Record" and not has_notes(page, cover):
+            UNWRITTEN.add(entry)
+        cover = cover and entry not in UNWRITTEN and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
         dates = TREE_DATE.findall(text)
         books.append({"entry": entry, "shelf": taxon.group(1).lower() + "s", "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
                       "date": max(dates) if dates else "", "authors": tree_metas(entry).get("author", [])})
@@ -818,6 +833,22 @@ def write_sitemap(entries):
     return len(pages)
 
 
+def drop_unshown_media():
+    """Remove the pictures of the unwritten records, unless a page still shows them."""
+    withheld = set()
+    for entry in UNWRITTEN:
+        withheld.update(re.findall(r"/media/([0-9a-f]{64}\.jpg)", read(os.path.join(site_dir, "trees", entry + ".tree"))))
+    if not withheld:
+        return
+    for entry in os.listdir(output):
+        page = os.path.join(output, entry, "index.html")
+        if os.path.isfile(page):
+            withheld.difference_update(re.findall(r"/media/([0-9a-f]{64}\.jpg)", read(page)))
+    for name in withheld:
+        if os.path.isfile(os.path.join(output, "media", name)):
+            os.remove(os.path.join(output, "media", name))
+
+
 def main():
     copy_theme()
     template = read(os.path.join(layout, "navigation.html"))
@@ -878,6 +909,8 @@ def main():
         other=translation(HOME, entries),
         books=books,
     ))
+
+    drop_unshown_media()
 
     missing = read(os.path.join(layout, "not-found.html"))
     write(os.path.join(output, "404.html"), (
