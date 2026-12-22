@@ -54,6 +54,8 @@ wrote between the tags:
   name /aboutme/?lang=en and /aboutme/?lang=ja. An English page is
   lang="en" and keeps Forester's English dates;
 - the site root as a copy of the Home tree;
+- sitemap.xml, every page's canonical address with its translation's beside
+  it, and a robots.txt that names it;
 - a 404 page for wrangler's not_found_handling.
 
 The navigation lists the links in the navigation tree's body, as the old XSLT
@@ -776,6 +778,31 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=No
     return page
 
 
+# sitemap.xml lists the pages a search engine should index, by the same
+# canonical addresses their heads carry: every tree with a source of its own
+# in trees/ (a section inside a tree gets a route from Forester too, but no
+# source), except the navigation, which every page shows. A page with a
+# translation names both. There is no lastmod: a tree's date is the day it was
+# written, not the day it last changed.
+def write_sitemap(entries):
+    pages = [entry for entry in sorted(entries, key=lambda e: (base(e) != HOME, base(e), is_english(e)))
+             if base(entry) != NAVIGATION and os.path.isfile(os.path.join(site_dir, "trees", entry + ".tree"))]
+    urls = []
+    for entry in pages:
+        other = translation(entry, entries)
+        links = "".join('<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % (
+            "en" if is_english(name) else "ja", html.escape(address(name), quote=True))
+            for name in sorted((entry, other), key=is_english)) if other else ""
+        urls.append("<url><loc>%s</loc>%s</url>\n" % (html.escape(address(entry)), links))
+    write(os.path.join(output, "sitemap.xml"),
+          '<?xml version="1.0" encoding="UTF-8"?>\n'
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+          + "".join(urls) + "</urlset>\n")
+    write(os.path.join(output, "robots.txt"),
+          "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n" % site_url.rstrip("/"))
+    return len(pages)
+
+
 def main():
     copy_theme()
     template = read(os.path.join(layout, "navigation.html"))
@@ -849,7 +876,8 @@ def main():
     ) % ((SITE_NAME, THEME_HEAD) + (lambda v: (v[1], v[2], SITE_NAME, missing, v[0]))(
         side_view("", navigation(template, links, None)))))
 
-    print("decorate.py: %d trees, the site root and 404.html" % written)
+    listed = write_sitemap(entries)
+    print("decorate.py: %d trees, the site root, 404.html and a sitemap of %d pages" % (written, listed))
 
 
 if __name__ == "__main__":
