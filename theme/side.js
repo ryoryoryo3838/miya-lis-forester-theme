@@ -107,11 +107,12 @@ document.addEventListener("htmx:afterSettle", bibtexButtons);
 
 // A bookshelf (taxon Books) shows its books as covers or as spines; the
 // switch above it, [ 表紙 / 背表紙 ], changes the view and remembers it.
+// The recent favourites (.is-recent) have no switch and always show sleeves.
 const SHELF_VIEW = "miya-bookshelf-view";
 function bookshelves() {
   let saved = null;
   try { saved = localStorage.getItem(SHELF_VIEW); } catch {}
-  for (const shelf of document.querySelectorAll(".bookshelf:not(.is-switchable)")) {
+  for (const shelf of document.querySelectorAll(".bookshelf:not(.is-switchable):not(.is-recent)")) {
     const buttons = shelf.querySelectorAll(".bookshelf-views button[data-view]");
     const show = (view) => {
       shelf.dataset.view = view;
