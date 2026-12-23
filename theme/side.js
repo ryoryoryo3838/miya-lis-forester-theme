@@ -128,3 +128,70 @@ function bookshelves() {
 }
 bookshelves();
 document.addEventListener("htmx:afterSettle", bookshelves);
+
+// A book's spine on the bookshelf takes the colours its note does not give
+// from its cover (decorate.py draws the spine; the plugin's src/spine.ts has
+// the same rules): the ground is the commonest colour along the cover's edge,
+// the type the colour that stands out from it with the most pixels, saturated
+// ones counting more. On a label's spine (data-label) the colour taken is
+// that type colour, standing for the author's colour.
+const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+const contrastOf = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const hexOf = (c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+function hsvOf([r, g, b]) {
+  const max = Math.max(r, g, b) / 255, min = Math.min(r, g, b) / 255, d = max - min;
+  let h = 0;
+  if (d) h = max === r / 255 ? ((g - b) / 255 / d) % 6 : max === g / 255 ? (b - r) / 255 / d + 2 : (r - g) / 255 / d + 4;
+  return [((h / 6) + 1) % 1, max ? d / max : 0, max];
+}
+function coverColors(data, width, height) {
+  const px = (x, y) => { const i = (y * width + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
+  const add = (map, k, c) => { const e = map.get(k) || { n: 0, sum: [0, 0, 0] }; e.n++; e.sum = e.sum.map((v, i) => v + c[i]); map.set(k, e); };
+  const edge = new Map(), m = Math.max(2, Math.round(Math.min(width, height) / 20));
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (x >= m && x < width - m && y >= m && y < height - m) continue;
+    const c = px(x, y);
+    add(edge, c.map((v) => Math.floor(v / 24)).join(), c);
+  }
+  const top = [...edge.values()].sort((a, b) => b.n - a.n)[0];
+  const bg = top ? top.sum.map((v) => v / top.n) : [255, 255, 255];
+  const buckets = new Map();
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const c = px(x, y);
+    if (contrastOf(c, bg) < 3) continue;
+    const [h, s, v] = hsvOf(c);
+    add(buckets, (s > 0.35 && v > 0.25 ? String(Math.round(h * 12) % 12) : "n") + "/" + Math.round(v * 4), c);
+  }
+  let ink, best = 0;
+  for (const b of buckets.values()) {
+    const c = b.sum.map((v) => v / b.n), score = b.n * (0.35 + hsvOf(c)[1]);
+    if (score > best) { best = score; ink = c; }
+  }
+  return { bg: hexOf(bg), ink: hexOf(ink || (lum(bg) > 0.3 ? [17, 17, 17] : [255, 255, 255])) };
+}
+function spineColors() {
+  for (const spine of document.querySelectorAll(".bookshelf:not(.is-music) .shelf-spine:not([data-colored]):not(.has-image)")) {
+    spine.dataset.colored = "";
+    const label = spine.dataset.label, style = spine.style;
+    const needColor = !style.getPropertyValue("--spine-color"), needInk = !label && !style.getPropertyValue("--spine-ink");
+    const cover = spine.closest(".shelf-stand")?.querySelector("img.shelf-cover");
+    if (!cover || !(needColor || needInk)) continue;
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const w = 48, h = Math.max(1, Math.round(48 * img.naturalHeight / Math.max(1, img.naturalWidth)));
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, w, h);
+        const found = coverColors(ctx.getImageData(0, 0, w, h).data, w, h);
+        if (needColor) style.setProperty("--spine-color", label ? found.ink : found.bg);
+        if (needInk) style.setProperty("--spine-ink", found.ink);
+      } catch {}
+    };
+    img.src = cover.getAttribute("src");
+  }
+}
+spineColors();
+document.addEventListener("htmx:afterSettle", spineColors);

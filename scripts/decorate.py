@@ -72,6 +72,7 @@ import os
 import re
 import shutil
 import sys
+import unicodedata
 from datetime import datetime
 from html.parser import HTMLParser
 
@@ -357,9 +358,13 @@ def mark_timeline(page, english=False):
 # of taxon Record, opens the same way with its sleeve, artists and label.
 BOOK_HEADER = re.compile(r'(<section data-taxon="(?:book|record)"[^>]*>\s*<header>)(.*?)(</header>)'
                          r'(?:(\s*<div\s+class="mainmatter">\s*)((?:<p[^>]*>\s*)?(<img\b[^>]*>)(?:\s*</img>)?(?:\s*</p>)?)?)?', re.S)
+# A book's spine image (the note's `spine`, from OpenCover or saved by hand)
+# comes as an image whose alt is "spine"; it stands on the bookshelf, not in
+# the book's page.
+SPINE_IMAGE = re.compile(r'(?:<p[^>]*>\s*)?(<img\b[^>]*\salt="spine"[^>]*>)(?:\s*</img>)?(?:\s*</p>)?')
 TREE_META = re.compile(r'\\meta\{([A-Za-z0-9-]+)\}\{((?:\\verbFMD\|.FMD|\\%|[^{}\\])*)\}', re.S)
 BOOK_FIELDS = (("author", "著者", "Author"), ("venue", "出版", "Publisher"),
-               ("publication-year", "出版年", "Year"), ("isbn", "ISBN", "ISBN"),
+               ("publication-year", "出版年", "Year"), ("series", "レーベル", "Series"), ("isbn", "ISBN", "ISBN"),
                ("external", "書誌", "Record"))
 RECORD_FIELDS = (("author", "アーティスト", "Artist"), ("venue", "レーベル", "Label"),
                  ("publication-year", "発売年", "Released"), ("external", "書誌", "Record"))
@@ -397,6 +402,8 @@ def book_record(metas, cover, english, fields=BOOK_FIELDS, kind=""):
             value = '<a class="link external" href="%s">%s</a>' % (html.escape(url, quote=True), html.escape(label))
         elif key == "isbn":
             value = html.escape(isbn_text(values[0]))
+        elif key == "series":
+            value = html.escape(" ".join([values[0]] + metas.get("call-number", [])[:1]))
         elif key == "author":
             value = ", ".join(author_link(name) for name in values)
         else:
@@ -411,6 +418,7 @@ def book_record(metas, cover, english, fields=BOOK_FIELDS, kind=""):
 
 
 def mark_book(page, english=False):
+    page = SPINE_IMAGE.sub("", page)
     def record(m):
         header = m.group(2)
         slug = re.search(r'class="slug"\s+href="/([^"/?#]+)', header)
@@ -541,16 +549,56 @@ def gather_books(entries):
         page = mark_taxa(read(os.path.join(output, entry, "index.html")))
         title = re.search(r"<title>(.*?)</title>", page, re.S)
         title = html.unescape(title.group(1)).strip() if title else entry
+        spine = SPINE_IMAGE.search(page)
+        spine = spine and re.search(r'\ssrc="([^"]+)"', spine.group(1))
+        page = SPINE_IMAGE.sub("", page)
         cover = BOOK_HEADER.search(page)
         if taxon.group(1) == "Record" and not has_notes(page, cover):
             UNWRITTEN.add(entry)
         cover = cover and entry not in UNWRITTEN and cover.group(6) and re.search(r'\ssrc="([^"]+)"', cover.group(6))
         dates = TREE_DATE.findall(text)
+        metas = tree_metas(entry)
+        first = lambda key: (metas.get(key) or [None])[0]
         books.append({"entry": entry, "shelf": taxon.group(1).lower() + "s", "title": title, "cover": html.unescape(cover.group(1)) if cover else None,
-                      "date": max(dates) if dates else "", "authors": tree_metas(entry).get("author", [])})
+                      "date": max(dates) if dates else "", "authors": metas.get("author", []),
+                      "series": first("series"), "call-number": first("call-number"),
+                      "spine-color": first("spine-color"), "spine-ink": first("spine-ink"),
+                      "spine": html.unescape(spine.group(1)) if spine else None})
     books.sort(key=lambda book: book["title"])
     books.sort(key=lambda book: book["date"], reverse=True)
     return books
+
+
+# A book's spine, drawn from its note: a label whose spines follow a known
+# rule (the note's series, from NDL's series title) gets its layout, the
+# author's colour from spine-color or, failing that, from the cover (side.js);
+# any other book takes its cover's colours. The call number and the label's
+# name stand at the foot as text. A spine image (OpenCover's) replaces it all.
+# The same rules are the plugin's src/spine.ts.
+SPINE_LABELS = {"講談社文庫": "kodansha-bunko", "電撃文庫": "dengeki-bunko"}
+SPINE_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+
+
+def spine_label(series):
+    return SPINE_LABELS.get(re.sub(r"\s+", "", unicodedata.normalize("NFKC", series))) if series else None
+
+
+def book_spine(book, title, authors):
+    series = book.get("series")
+    label = spine_label(series)
+    style = "".join("--%s:%s;" % (key, book[key]) for key in ("spine-color", "spine-ink")
+                    if book.get(key) and SPINE_COLOR.fullmatch(book[key]))
+    foot = '<span class="shelf-spine-author">%s</span>' % authors
+    if book.get("call-number"):
+        foot += '<span class="shelf-spine-number">%s</span>' % html.escape(book["call-number"])
+    if series and label != "dengeki-bunko":
+        foot += '<span class="shelf-spine-series">%s</span>' % html.escape(series)
+    image = ('<img class="shelf-spine-image" src="%s" alt="" loading="lazy">' % html.escape(book["spine"], quote=True)
+             if book.get("spine") else "")
+    return ('<span class="shelf-spine%s"%s%s><span class="shelf-spine-head">%s</span><span class="shelf-spine-title">%s</span>'
+            '<span class="shelf-spine-foot">%s</span>%s</span>') % (
+                " has-image" if image else "", ' data-label="%s"' % label if label else "", ' style="%s"' % style if style else "",
+                html.escape(series) if label == "dengeki-bunko" else "", title, foot, image)
 
 
 def bookshelf(books, english=False, shelf="books"):
@@ -565,13 +613,14 @@ def bookshelf(books, english=False, shelf="books"):
         digest = hashlib.sha256(book["entry"].encode()).digest()
         cover = ('<img class="shelf-cover" src="%s" alt="" loading="lazy">' % html.escape(book["cover"], quote=True)
                  if book["cover"] else "")
+        spine = ('<span class="shelf-spine"><span class="shelf-spine-title">%s</span><span class="shelf-spine-author">%s</span></span>'
+                 % (title, authors)) if shelf == "records" else book_spine(book, title, authors)
         items.append(
             '<li class="shelf-book%s" style="--spine-h:%d;--spine-w:%d">'
-            '<a class="shelf-link" href="%s"><span class="shelf-stand">%s'
-            '<span class="shelf-spine"><span class="shelf-spine-title">%s</span><span class="shelf-spine-author">%s</span></span>'
+            '<a class="shelf-link" href="%s"><span class="shelf-stand">%s%s'
             '</span><span class="shelf-caption"><span class="shelf-title">%s</span><span class="shelf-author">%s</span></span></a></li>'
             % (" has-cover" if cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
-               cover, title, authors, title, authors))
+               cover, spine, title, authors))
     views = " / ".join('<button type="button" data-view="%s">%s</button>' % (view, en if english else ja)
                        for view, ja, en in SHELF_VIEWS[shelf])
     return ('<div class="bookshelf%s" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
