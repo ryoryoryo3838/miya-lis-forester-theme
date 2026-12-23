@@ -27,6 +27,10 @@ python3 path/to/miya-lis-forester-theme/scripts/decorate.py
   What Forester wrote inside a tree is left as it is. If Forester's markup
   changes so that a step finds nothing to rewrite, the script stops rather
   than writing a half-dressed site.
+- `scripts/cards.py`, called by it, draws the picture each page is shared with
+  (`og:image`): the site name, the page's heading and the first level of its
+  table of contents, in the site's own faces and colours. It needs a headless
+  Chrome (`CHROME`, or one on `PATH`); without one, `theme/og.png` is used.
 - `theme/tokens.css` (the design system's tokens) and `theme/miya.css` are
   linked after Forester's `style.css`.
 - `theme/side.js` handles scrolling around the navigation, [Back to top], and
@@ -40,6 +44,7 @@ written into the theme.
 
 `miya.css`, `side.js` and the layouts are CC0-1.0. The fonts in
 `theme/fonts/` keep their own licences (`theme/LICENSES/`): Monaspace Neon and
-Inria under the SIL OFL 1.1, KaTeX's under MIT. IBM Plex Sans JP is loaded
-from Google Fonts, not shipped. The Font Awesome Free 6.7.2 icon shapes are
+Inria under the SIL OFL 1.1, KaTeX's under MIT. IBM Plex Sans JP (SIL OFL
+1.1) is loaded from Google Fonts by the pages; the copy in
+`scripts/card-fonts/` is only for drawing the cards. The Font Awesome Free 6.7.2 icon shapes are
 CC BY 4.0 (credited in `miya.css`).

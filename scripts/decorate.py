@@ -9,10 +9,12 @@ Forester 6 renders every tree straight to HTML with its own stylesheet and
 scripts. This adds what the site has on top, without touching what Forester
 wrote between the tags:
 
-- the theme's static files (icons, the web manifest, the card, fonts,
+- the theme's static files (icons, the web manifest, the plain card, fonts,
   tokens.css and miya.css), copied over Forester's own favicons;
 - in every page's head, the share metadata a crawler reads (it reads the head
-  only), the site name in the title, and the theme's stylesheets;
+  only): each page's own title, description, how the page opens, and picture,
+  a card drawn by cards.py; the site name in the title, and the theme's
+  stylesheets;
 - "« MIYA-LIS.NET" in place of Forester's "« Home", shown on every page;
 - the site navigation and, on narrow screens, the table of contents and each
   part of the backmatter, each in a side panel opened from a bracketed
@@ -76,6 +78,8 @@ import unicodedata
 from datetime import datetime
 from html.parser import HTMLParser
 
+from cards import HEIGHT as CARD_H, WIDTH as CARD_W, Card, text as plain, write_cards
+
 # The forest is the working directory; the theme is this repository, whose
 # scripts/ holds this file.
 site_dir = os.getcwd()
@@ -90,9 +94,7 @@ with open(os.path.join(site_dir, "forest.toml"), encoding="utf-8") as handle:
 SITE_NAME = "MIYA-LIS.NET"
 HOME = "index"
 NAVIGATION = "navigation"
-DESCRIPTION = "miyaのwebsite"
-CARD = site_url.rstrip("/") + "/og.png"
-CARD_W, CARD_H = "1200", "630"
+DESCRIPTION = "miyaのwebsite"  # for a page that says nothing of its own
 
 def versioned(name):
     """The theme file's address with a digest of its contents appended, so a
@@ -141,8 +143,8 @@ FORESTER_SHARE = re.compile(
 
 
 def copy_theme():
-    """Everything the pages link to; not the fragments or the scripts that
-    generate the icons and the card."""
+    """Everything the pages link to; not the fragments or the script that
+    generates the icons."""
     for parent, dirs, files in os.walk(theme):
         if parent == theme:
             dirs[:] = [d for d in dirs if d != "layout"]
@@ -812,12 +814,81 @@ def meta(kind, key, value):
     return '<meta %s="%s" content="%s">' % (kind, key, html.escape(value, quote=True))
 
 
-def share_head(page, canonical, title, share_title, og_type, entry=None, other=None):
+# A page's description, for a search result or the text of a share card, is how
+# the page opens: the paragraphs its content starts with, before any list,
+# callout or subtree. Lines that only say where a page is generated from, and
+# the marks left in place of withheld notes, are passed over. A page that opens
+# with none is described by its record (a book's authors, publisher and year),
+# an author's works, its table of contents, or its first list; it is read from
+# the dressed page, so it can say only what the page itself shows.
+DESCRIPTION_LENGTH = {False: 120, True: 200}  # by is_english
+OPENING = re.compile(r'\s*(?:<div\s+class="portrait">\s*)?<p\b[^>]*>(.*?)</p>', re.S)
+PASSED_OVER = re.compile(r'^\[(?:非公開|private)\]$|から自動生成\.?$|^Generated automatically from', re.I)
+FIRST_LIST = re.compile(r'<ul\b[^>]*>.*', re.S)
+
+
+def opening(page):
+    article = page[max(page.find("<article"), 0):]
+    article = article[:article.find("<footer")] if "<footer" in article else article
+    start = MAINMATTER.search(article)
+    if not start:
+        return "", ""
+    at, paragraphs = start.end(), []
+    # Home embeds the profile without its heading: its section opens at once.
+    embedded = re.compile(r'\s*<section\b[^>]*>(?=\s*(?:<div\s+class="portrait">\s*)?<p\b)').match(article, at)
+    at = embedded.end() if embedded else at
+    while True:
+        paragraph = OPENING.match(article, at)
+        if not paragraph:
+            break
+        words = plain(paragraph.group(1))
+        if words and not PASSED_OVER.search(words):
+            paragraphs.append(words)
+        at = paragraph.end()
+    return " ".join(paragraphs), article[at:]
+
+
+def describe(page, card, english=False):
+    words, rest = opening(page)
+    # What stands between the page's own heading and its content; a page that
+    # embeds a book has that book's record further down.
+    start = max(page.find("<article"), 0)
+    content = MAINMATTER.search(page, start)
+    above = page[start:content.start()] if content else ""
+    if not words:
+        record = dict(re.findall(r'<span class="book-field">([^<]*)</span><span class="book-value">(.*?)</span></li>', above))
+        names = {name for key, *labels in BOOK_FIELDS + RECORD_FIELDS if key in ("author", "venue", "publication-year")
+                 for name in labels}
+        words = " · ".join(plain(value) for name, value in record.items() if name in names)
+    if not words:
+        works = re.search(r'<ul class="person-works-list">(.*?)</ul>', above, re.S)
+        works = works and [plain(w) for w in re.findall(r'<span class="work-what"><a[^>]*>(.*?)</a>', works.group(1), re.S)]
+        words = ("Works: " if english else "著作: ") + ", ".join(works) if works else ""
+    if not words:
+        words = " · ".join(name for _, name in card.contents)
+    if not words:
+        items = FIRST_LIST.match(rest.lstrip()) or re.match(r'<blockquote\b[^>]*>.*?(<ul\b.*)', rest.lstrip(), re.S)
+        items = re.findall(r"<li\b[^>]*>(.*?)(?=</?li\b|<pre\b)", items.group(0), re.S) if items else []
+        words = " · ".join(item for item in (plain(item.replace('<span class="career-what">', " ")) for item in items)
+                           if item and not PASSED_OVER.search(item))
+    words = words or DESCRIPTION
+    limit = DESCRIPTION_LENGTH[english]
+    if len(words) > limit:
+        words = words[:limit - 1]
+        if english:
+            words = words.rsplit(" ", 1)[0]
+        words = words.rstrip(" ·,、") + "…"
+    return words
+
+
+def share_head(page, canonical, title, share_title, og_type, card, description, entry=None, other=None):
     """What a crawler reads off the head: a share card, a canonical address,
     the icons and the manifest."""
     authors = re.findall(r'<address\s+class="author">([^<]*)</address>', page)[:1]
     dated = re.search(r'class="meta-item">([A-Z][a-z]+ \d{1,2}, \d{4})<', page)
     published = dated and datetime.strptime(dated.group(1), "%B %d, %Y").strftime("%Y-%m-%d")
+
+    image = "%s/%s?v=%s" % (site_url.rstrip("/"), card.name, card.version)
 
     parts = [
         '<link rel="canonical" href="%s">' % html.escape(canonical, quote=True),
@@ -828,7 +899,7 @@ def share_head(page, canonical, title, share_title, og_type, entry=None, other=N
         # Names the 192 and 512 icons, which nothing else points at, so a page
         # kept on a phone's home screen shows the M rather than a screenshot.
         '<link rel="manifest" href="/site.webmanifest">',
-        meta("name", "description", DESCRIPTION),
+        meta("name", "description", description),
         meta("name", "author", ", ".join(authors)),
         meta("property", "og:type", og_type),
         meta("property", "og:site_name", SITE_NAME),
@@ -837,12 +908,13 @@ def share_head(page, canonical, title, share_title, og_type, entry=None, other=N
         # og:title does not carry the site name: og:site_name is already beside
         # it in every card that renders one, and repeating it reads as a stutter.
         meta("property", "og:title", share_title),
-        meta("property", "og:description", DESCRIPTION),
+        meta("property", "og:description", description),
         meta("property", "og:url", canonical),
-        meta("property", "og:image", CARD),
-        meta("property", "og:image:width", CARD_W),
-        meta("property", "og:image:height", CARD_H),
-        meta("property", "og:image:alt", SITE_NAME),
+        meta("property", "og:image", image),
+        meta("property", "og:image:type", "image/png"),
+        meta("property", "og:image:width", str(CARD_W)),
+        meta("property", "og:image:height", str(CARD_H)),
+        meta("property", "og:image:alt", card.alt),
     ]
     if og_type == "article":
         parts.append(meta("property", "article:published_time", published))
@@ -852,8 +924,9 @@ def share_head(page, canonical, title, share_title, og_type, entry=None, other=N
     parts += [
         meta("name", "twitter:card", "summary_large_image"),
         meta("name", "twitter:title", share_title),
-        meta("name", "twitter:description", DESCRIPTION),
-        meta("name", "twitter:image", CARD),
+        meta("name", "twitter:description", description),
+        meta("name", "twitter:image", image),
+        meta("name", "twitter:image:alt", card.alt),
     ]
     # Each language's address, so a search engine shows the reader's own.
     if other:
@@ -864,15 +937,16 @@ def share_head(page, canonical, title, share_title, og_type, entry=None, other=N
     return "<title>%s</title>" % html.escape(title) + "".join(parts)
 
 
-def dress(page, *, canonical, title, share_title, og_type, shell, home, entry=None, other=None, books=()):
+def dress(page, *, canonical, title, share_title, og_type, shell, home, card, entry=None, other=None, books=()):
     english = is_english(entry)
-    head = share_head(page, canonical, title, share_title, og_type, entry, other) + THEME_HEAD
     page = mark_taxa(page)  # before side_view copies the backmatter
     page = mark_career(page)
     page = mark_timeline(page, english)
     page = mark_book(page, english)
     page = mark_bookshelf(page, books, english)
     page = mark_person(page, english)
+    head = share_head(page, canonical, title, share_title, og_type, card,
+                      describe(page, card, english), entry, other) + THEME_HEAD
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
     end = page.find("</head>")
     page = FORESTER_SHARE.sub("", page[:end]) + page[end:]
@@ -955,7 +1029,7 @@ def main():
 
     gather_people(entries)  # before the books: their records link the authors
     books = gather_books(entries)
-    written = 0
+    cards = {}
     home_page = None
     for entry in sorted(entries):
         path = os.path.join(output, entry, "index.html")
@@ -963,6 +1037,9 @@ def main():
         tree_title = re.search(r"<title>(.*?)</title>", page, re.S)
         tree_title = html.unescape(tree_title.group(1)) if tree_title else entry
         is_home = entry == HOME
+        # Home in either language is the site itself, not a page called HOME.
+        is_root = base(entry) == HOME
+        cards[entry] = Card(entry, page, SITE_NAME, is_english(entry))
         if entry in PORTRAIT_TREES:
             page = mark_portrait(page)
         if is_home:
@@ -975,18 +1052,18 @@ def main():
         write(path, dress(
             page,
             canonical=canonical,
-            title="%s — %s" % (tree_title, SITE_NAME),
-            share_title=tree_title,
-            og_type="article",
+            title=SITE_NAME if is_root else "%s — %s" % (tree_title, SITE_NAME),
+            share_title=SITE_NAME if is_root else tree_title,
+            og_type="website" if is_root else "article",
             # The menu's links are the shared addresses; the cookie keeps the
             # reader's language.
             shell=navigation(template, links, base(entry)),
             home=is_home,
+            card=cards[entry],
             entry=entry,
             other=translation(entry, entries),
             books=books,
         ))
-        written += 1
 
     if home_page is None:
         raise SystemExit("decorate.py: no %s tree; site root not written" % HOME)
@@ -999,6 +1076,7 @@ def main():
         og_type="website",
         shell=navigation(template, links, HOME),
         home=True,
+        card=cards[HOME],
         entry=HOME,
         other=translation(HOME, entries),
         books=books,
@@ -1018,8 +1096,9 @@ def main():
     ) % ((SITE_NAME, THEME_HEAD) + (lambda v: (v[1], v[2], SITE_NAME, missing, v[0]))(
         side_view("", navigation(template, links, None)))))
 
+    drawn = write_cards(cards.values(), output)
     listed = write_sitemap(entries)
-    print("decorate.py: %d trees, the site root, 404.html and a sitemap of %d pages" % (written, listed))
+    print("decorate.py: %d trees, %d share cards, the site root, 404.html and a sitemap of %d pages" % (len(cards), drawn, listed))
 
 
 if __name__ == "__main__":
