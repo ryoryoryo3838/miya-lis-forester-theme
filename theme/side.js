@@ -174,7 +174,8 @@ function spineColors() {
   for (const spine of document.querySelectorAll(".bookshelf:not(.is-music) .shelf-spine:not([data-colored]):not(.has-image)")) {
     spine.dataset.colored = "";
     const label = spine.dataset.label, style = spine.style;
-    const needColor = !style.getPropertyValue("--spine-color"), needInk = !label && !style.getPropertyValue("--spine-ink");
+    // 講談社文庫 takes its author's colour (decorate.py KODANSHA_COLORS), never the cover's.
+    const needColor = label !== "kodansha-bunko" && !style.getPropertyValue("--spine-color"), needInk = !label && !style.getPropertyValue("--spine-ink");
     const cover = spine.closest(".shelf-stand")?.querySelector("img.shelf-cover");
     if (!cover || !(needColor || needInk)) continue;
     const img = new Image();
@@ -217,3 +218,97 @@ function coverFallbacks() {
 }
 coverFallbacks();
 document.addEventListener("htmx:afterSettle", coverFallbacks);
+
+// On the mixed shelf, a book's title under the shelf that would run past the
+// shelf's right edge hangs to the left of its line instead.
+function captionSides() {
+  for (const shelf of document.querySelectorAll('.bookshelf:not(.is-music)[data-view="covers"]')) {
+    const right = shelf.getBoundingClientRect().right;
+    // A leaning book that a line break leaves first in its row has nothing to lean on: it stands.
+    for (const book of shelf.querySelectorAll(".shelf-book.leans")) {
+      book.classList.remove("upright");
+      const before = book.previousElementSibling;
+      if (!before || before.getBoundingClientRect().bottom < book.getBoundingClientRect().top) book.classList.add("upright");
+    }
+    for (const book of shelf.querySelectorAll(".shelf-book")) {
+      book.classList.remove("caption-left", "spine-tight", "spine-tighter");
+      const title = book.classList.contains("has-cover") ? null : book.querySelector(".shelf-spine-title");
+      // A spine's title comes first: when it is cut, the label gives way, then the author.
+      const cut = () => !!title && title.scrollHeight > title.clientHeight + 1;
+      if (cut()) book.classList.add("spine-tight");
+      if (cut()) book.classList.add("spine-tighter");
+      book.classList.toggle("title-fits", !!title && !cut());
+    }
+    placeCaptions(shelf, right);
+  }
+}
+
+// Titles under the shelf, row by row, left to right: each hangs right of its
+// line (left when it would pass the shelf's edge) on the lowest free step
+// that keeps lines and titles apart: a title stays below every line it
+// crosses, and a line stops above every title it passes. When no step is
+// free, the title in the way is shortened.
+function placeCaptions(shelf, right) {
+  const rows = new Map();
+  for (const book of shelf.querySelectorAll(".shelf-book")) {
+    book.style.removeProperty("--level");
+    book.classList.remove("caption-off");
+    const caption = book.querySelector(".shelf-caption");
+    if (!caption) continue;
+    caption.style.removeProperty("max-width");
+    if (!caption.offsetParent) continue;
+    const bottom = Math.round(book.querySelector(".shelf-stand").getBoundingClientRect().bottom);
+    if (!rows.has(bottom)) rows.set(bottom, []);
+    rows.get(bottom).push(book);
+  }
+  const gap = 4;
+  const levels = parseInt(getComputedStyle(shelf.querySelector(".bookshelf-books") || shelf).getPropertyValue("--levels")) || 4;
+  const steps = Array.from({ length: levels }, (_, i) => levels - 1 - i);
+  for (const books of rows.values()) {
+    const placed = [];
+    for (const book of books) {
+      const caption = book.querySelector(".shelf-caption");
+      const rect = caption.getBoundingClientRect();
+      const x = rect.left, width = rect.width;
+      const left = x + width > right + 1;
+      if (left) book.classList.add("caption-left");
+      const from = left ? x - width : x, to = left ? x : x + width;
+      const fits = (level) => placed.every((p) =>
+        !(p.level === level && p.from < to + gap && from < p.to + gap) &&
+        !(p.from <= x && x <= p.to && level >= p.level) &&
+        !(from <= p.x && p.x <= to && p.level >= level));
+      let level = steps.find(fits);
+      if (level === undefined) level = fits(levels) ? levels : undefined;
+      if (level === undefined && book.classList.contains("title-fits")) {
+        // The spine shows the whole title: leave this one out.
+        book.classList.add("caption-off");
+        continue;
+      }
+      if (level === undefined) {
+        // The deepest step this line may reach; shorten the titles there that are in the way.
+        level = steps.find((l) => placed.every((p) => !(p.from <= x && x <= p.to && l >= p.level))) ?? 0;
+        for (const p of placed) {
+          if (p.level === level && p.from < to + gap && from < p.to + gap) {
+            if (!p.left && from - gap - p.x >= 48) {
+              p.to = from - gap;
+              p.caption.style.maxWidth = (p.to - p.x) + "px";
+            } else {
+              p.caption.closest(".shelf-book").classList.add("caption-off");
+              p.from = p.to = -1e9;
+            }
+          }
+        }
+      }
+      book.style.setProperty("--level", level);
+      placed.push({ x, from, to, level, left, caption });
+    }
+  }
+}
+captionSides();
+addEventListener("resize", captionSides);
+addEventListener("load", captionSides);
+// Fonts and covers arriving late move the books; measure again when they do.
+document.fonts?.ready.then(captionSides);
+for (const img of document.querySelectorAll(".bookshelf img")) img.addEventListener("load", () => requestAnimationFrame(captionSides));
+document.addEventListener("htmx:afterSettle", captionSides);
+document.addEventListener("click", (event) => { if (event.target.closest?.(".bookshelf-views button")) requestAnimationFrame(captionSides); });

@@ -643,15 +643,61 @@ def gather_books(entries):
 # The same rules are the plugin's src/spine.ts.
 SPINE_LABELS = {"講談社文庫": "kodansha-bunko", "電撃文庫": "dengeki-bunko"}
 SPINE_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
+# 講談社文庫: each author's spines are one colour of ten, the author's choice;
+# known ones here, by name (spaces ignored). 森博嗣 = 灰, measured on a scan of
+# the colour chart (loit.hatenablog.com, 2018/12/31) and a photo of his spine.
+# An author not listed gets a plain paper spine; spine-color sets one.
+KODANSHA_COLORS = {"森博嗣": "#8b9793"}
 
 
 def spine_label(series):
     return SPINE_LABELS.get(re.sub(r"\s+", "", unicodedata.normalize("NFKC", series))) if series else None
 
 
+# A series whose spines follow their own rule, by its title: イエスタデイを
+# うたって (冬目景, 集英社) has a silver ground, the label's name at the top
+# (BJ / YJC for volumes 1 to 7, GJ / YJC from 8), the title in bold gothic in
+# the volume's colour, "vol." and the number in a disc of that colour, the
+# author in black and 集英社 at the foot. The volume is the number at the end
+# of the title (none: 1). Colours measured on a photo of volumes 1 to 11, so
+# approximate.
+SERIES_SPINES = {
+    "イエスタデイをうたって": {
+        "colors": ("#c8442e", "#1f8aa0", "#2a4fb0", "#d0a828", "#9e2a2c", "#2f8f4a",
+                   "#4a4aa8", "#e0702a", "#3aa84a", "#b03038", "#3a8ad0"),
+        "label": lambda n: "BJ<br>YJC" if n <= 7 else "GJ<br>YJC",
+        "foot": "集英社",
+    },
+}
+
+
+def series_spine(book, title, authors):
+    name = unicodedata.normalize("NFKC", book["title"])
+    for prefix, rule in SERIES_SPINES.items():
+        if name.startswith(prefix):
+            number = re.search(r"(\d+)\s*$", name[len(prefix):])
+            volume = int(number.group(1)) if number else 1
+            color = book.get("spine-color") or rule["colors"][(volume - 1) % len(rule["colors"])]
+            return ('<span class="shelf-spine" data-label="series" style="--spine-color:%s"><span class="shelf-spine-head">%s</span>'
+                    '<span class="shelf-spine-title">%s</span><span class="shelf-spine-foot"><span class="shelf-spine-volume">vol.'
+                    '<span class="shelf-spine-disc">%d</span></span><span class="shelf-spine-author">%s</span>'
+                    '<span class="shelf-spine-series">%s</span></span></span>') % (
+                        color, rule["label"](volume), html.escape(prefix), volume, authors, rule["foot"])
+    return None
+
+
 def book_spine(book, title, authors):
+    special = series_spine(book, title, authors)
+    if special:
+        return special
     series = book.get("series")
     label = spine_label(series)
+    if label == "kodansha-bunko" and not book.get("spine-color"):
+        for name in book.get("authors", []):
+            color = KODANSHA_COLORS.get(re.sub(r"\s+", "", unicodedata.normalize("NFKC", name)))
+            if color:
+                book = dict(book, **{"spine-color": color})
+                break
     style = "".join("--%s:%s;" % (key, book[key]) for key in ("spine-color", "spine-ink")
                     if book.get(key) and SPINE_COLOR.fullmatch(book[key]))
     foot = '<span class="shelf-spine-author">%s</span>' % authors
@@ -667,13 +713,56 @@ def book_spine(book, title, authors):
                 html.escape(series) if label == "dengeki-bunko" else "", title, foot, image)
 
 
+# The bookshelf's books stand in clusters, as on a real shelf: each cluster
+# ends in a way that holds its books up: a bookend on one side, something
+# heavy (a pot, a stone, a box, a globe), or its last book leaning back on
+# the others. A cluster's length and its ending come from its books' ids, so
+# the shelf looks the same at every visit; the endings take turns, so no two
+# clusters in a row end alike. The objects are thin line drawings in the muted ink, hidden from
+# screen readers; the books keep their order (newest first).
+SHELF_ENDS = ("bookend", "pot", "lean", "globe", "box", "lean", "stone")
+SHELF_OBJECTS = {
+    # viewBox width height, path; drawn at the shelf's height scale (1 unit = 1/100 of a book's height)
+    "bookend": (18, 62, "M18 62V2h-4v56H0"),
+    "pot": (48, 64, "M8 30h32l-4 34H12z M6 24h36v6H6z M24 24C22 12 14 6 6 4c2 10 8 18 18 20z M24 24c2-12 10-20 20-22-2 12-8 20-20 22z"),
+    "stone": (56, 30, "M4 30C4 14 18 4 32 4s20 10 20 26z"),
+    "box": (44, 40, "M2 40V8h40v32z M2 8l8-6h40l-8 6 M42 40l8-6V2"),
+    "globe": (44, 62, "M22 6a18 18 0 1 0 .1 0z M4 24h36 M22 6c-8 6-8 30 0 36 M22 6c8 6 8 30 0 36 M22 42v12 M10 62h24 M22 54v8"),
+}
+
+
+def shelf_end(kind):
+    width, height, d = SHELF_OBJECTS[kind]
+    return ('<span class="shelf-end shelf-end-%s" aria-hidden="true"><svg viewBox="0 0 %d %d" '
+            'style="--w:%d;--h:%d" preserveAspectRatio="xMidYMax meet"><path d="%s"/></svg></span>') % (kind, width, height, width, height, d)
+
+
+def shelf_clusters(books):
+    """For each book, how its cluster ends after it (None inside a cluster)."""
+    ends, count, clusters = [], 0, 0
+    target = None
+    for i, book in enumerate(books):
+        digest = hashlib.sha256(("cluster:" + book["entry"]).encode()).digest()
+        if target is None:
+            target = 3 + digest[0] % 4
+        count += 1
+        if count >= target and i < len(books) - 1:
+            kind = SHELF_ENDS[clusters % len(SHELF_ENDS)]
+            ends.append(kind)
+            clusters, count, target = clusters + 1, 0, None
+        else:
+            ends.append(None)
+    return ends
+
+
 def bookshelf(books, english=False, shelf="books"):
     books = [book for book in books if book["shelf"] == shelf]
     if not books:
         return ""
-    items = []
+    items, index = [], []
     sourced = False
-    for book in books:
+    ends = shelf_clusters(books) if shelf != "records" else [None] * len(books)
+    for book, end in zip(books, ends):
         title = html.escape(book["title"])
         authors = html.escape(", ".join(book["authors"]))
         # The spine's height and width, from the id, so a book keeps its own.
@@ -684,16 +773,24 @@ def bookshelf(books, english=False, shelf="books"):
         else:
             src, fallback, _ = book_cover(book["metas"], book["cover"])
             sourced = sourced or bool(src and src.startswith("https://img.hanmoto.com/"))
-            cover = (cover_image(src, fallback, "shelf-cover") if src else "") + drawn_cover(
-                title, authors, book.get("series") or (book["metas"].get("venue") or [""])[0], book.get("spine-color"))
+            # Without a cover the book stands as its spine (OpenCover's or drawn).
+            cover = cover_image(src, fallback, "shelf-cover") if src else ""
         spine = ('<span class="shelf-spine"><span class="shelf-spine-title">%s</span><span class="shelf-spine-author">%s</span></span>'
                  % (title, authors)) if shelf == "records" else book_spine(book, title, authors)
+        # A cluster ending "lean" leans its last book back on the others; a book
+        # facing out stands, and the cluster takes a bookend instead.
+        if end == "lean" and "<img" in cover:
+            end = "bookend"
         items.append(
-            '<li class="shelf-book%s" style="--spine-h:%d;--spine-w:%d">'
-            '<a class="shelf-link" href="%s"><span class="shelf-stand">%s%s'
-            '</span><span class="shelf-caption"><span class="shelf-title">%s</span><span class="shelf-author">%s</span></span></a></li>'
-            % (" has-cover" if "<img" in cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
-               cover, spine, title, authors))
+            '<li class="shelf-book%s%s" style="--spine-h:%d;--spine-w:%d">'
+            '<a class="shelf-link" href="%s" title="%s"><span class="shelf-stand">%s%s'
+            '</span><span class="shelf-caption"><span class="shelf-title">%s</span><span class="shelf-author">%s</span></span></a>%s</li>'
+            % (" has-cover" if "<img" in cover else "", " leans" if end == "lean" else (" ends" if end else ""),
+               digest[0] % 5, digest[1] % 4, path(book["entry"]),
+               title + (" / " + authors if authors else ""), cover, spine, title, authors,
+               # The object stands in the last book's item, so the two never part at a line break.
+               shelf_end(end) if end and end != "lean" else ""))
+        index.append('<li><a href="%s">%s</a>%s</li>' % (path(book["entry"]), title, '<span class="shelf-index-author">%s</span>' % authors if authors else ""))
     views = " / ".join('<button type="button" data-view="%s">%s</button>' % (view, en if english else ja)
                        for view, ja, en in SHELF_VIEWS[shelf])
     credit = ""
@@ -705,8 +802,12 @@ def bookshelf(books, english=False, shelf="books"):
             '書影は<a href="https://www.hanmoto.com/">版元ドットコム</a>から、本の紹介のために表示しています。'
             '権利者の方で掲載に問題がある場合は、<a href="%s">お問い合わせ</a>ください。すみやかに取り下げます。' % path("contact")))
     return ('<div class="bookshelf%s" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
-            '<ul class="bookshelf-books">%s</ul>%s</div>') % (
-                " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items), credit)
+            '<ul class="bookshelf-books">%s</ul>%s%s</div>') % (
+                " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items),
+                # Every title in a plain list, as the packed shelf shows few of them whole.
+                "" if shelf == "records" else '<details class="shelf-index"><summary>%s</summary><ol>%s</ol></details>' % (
+                    "All titles" if english else "書名の一覧", "".join(index)),
+                credit)
 
 
 # The songs last added to a YouTube playlist stand above the record shelf, on
