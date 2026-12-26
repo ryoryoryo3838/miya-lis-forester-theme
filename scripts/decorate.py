@@ -729,12 +729,19 @@ def gather_journal(entries):
     JOURNAL.__init__()
     for entry in sorted(entries):
         source = os.path.join(site_dir, "trees", entry + ".tree")
-        taxon = os.path.isfile(source) and JOURNAL_TAXON.search(read(source))
-        if not taxon:
+        if not os.path.isfile(source):
             continue
-        kind = JOURNAL_TAXA.get(taxon.group(1).lower())
-        if not kind:
-            JOURNAL.pages.add(entry)
+        tree = read(source)
+        taxon = JOURNAL_TAXON.search(tree)
+        if taxon:
+            kind = JOURNAL_TAXA.get(taxon.group(1).lower())
+            if not kind:
+                JOURNAL.pages.add(entry)
+                continue
+        elif (JOURNAL_IDS["day"].fullmatch(entry) and "\\taxon{" not in tree
+              and DAY_NAME.fullmatch(page_title(read(os.path.join(output, entry, "index.html")), entry))):
+            kind = "day"  # an old day note: no taxon, but its title is its date
+        else:
             continue
         if not JOURNAL_IDS[kind].fullmatch(entry):
             continue
