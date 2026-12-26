@@ -655,14 +655,16 @@ html { scroll-behavior: smooth; }
    titles of books packed side by side do not run into each other; a title too
    long for its room ends in "…" (the whole is the link's title and in the
    list of titles below). */
-.bookshelf:not(.is-music)[data-view="covers"] .bookshelf-books { --levels: 4; display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: var(--space-4); }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book { --level: 3; position: relative; padding: 0 0 calc(var(--levels) * 1.35em + .9rem); font-size: 12px; }
+.bookshelf:not(.is-music)[data-view="covers"] .bookshelf-books { --levels: 3; display: flex; flex-wrap: wrap; align-items: flex-end; row-gap: var(--space-4); }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book { --level: 3; position: relative; padding: 0 0 calc(var(--row-levels, var(--levels)) * 1.35em + .9rem); font-size: 12px;
+  /* The board: one line along the row, under the books and the space between clusters. */
+  background: linear-gradient(var(--ink-muted), var(--ink-muted)) left 0 bottom calc(var(--row-levels, var(--levels)) * 1.35em + .9rem) / 100% 1px no-repeat; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:nth-child(4n+2) { --level: 2; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:nth-child(4n+3) { --level: 1; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:nth-child(4n+4) { --level: 0; }
 /* The line from the book down to its title, under every title. */
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book::after {
-  content: ""; position: absolute; z-index: 0; left: .55rem; bottom: calc(var(--levels) * 1.35em + .9rem - .3rem - (var(--level) + 1) * 1.35em);
+  content: ""; position: absolute; z-index: 0; left: .55rem; bottom: calc(var(--row-levels, var(--levels)) * 1.35em + .9rem - .3rem - (var(--level) + 1) * 1.35em);
   height: calc(.3rem + (var(--level) + 1) * 1.35em); border-left: 1px solid var(--line-strong); pointer-events: none;
 }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-link,
@@ -678,7 +680,7 @@ html { scroll-behavior: smooth; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine-author { display: block; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-link { position: static; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-caption {
-  position: absolute; z-index: 1; left: .55rem; bottom: calc(var(--levels) * 1.35em + .9rem - .3rem - (var(--level) + 1) * 1.35em);
+  position: absolute; z-index: 1; left: .55rem; bottom: calc(var(--row-levels, var(--levels)) * 1.35em + .9rem - .3rem - (var(--level) + 1) * 1.35em);
   max-width: 7.6rem; padding: 0 .3rem 0 .35rem; white-space: nowrap; line-height: 1.35em;
   background: var(--surface); border-left: 1px solid var(--line-strong);
 }
@@ -693,7 +695,7 @@ html { scroll-behavior: smooth; }
 @media (max-width: 30rem) {
   .bookshelf:not(.is-music)[data-view="covers"] .shelf-cover,
   .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine { height: calc(8.5rem + var(--spine-h, 0) * .3rem); }
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine { width: calc(1.6rem + var(--spine-w, 0) * .12rem); font-size: 11px; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine { width: calc(1.6rem + var(--spine-w, 0) * .12rem); font-size: 10px; }
   .bookshelf:not(.is-music)[data-view="covers"] .shelf-caption { max-width: 6.2rem; }
   /* On a phone a narrow spine keeps only its title (the label's band stays). */
   .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine:not([data-label]) :is(.shelf-spine-foot, .shelf-spine-author) { display: none; }
@@ -724,25 +726,27 @@ html { scroll-behavior: smooth; }
    shelf against the last book, as tall as its drawing says (a book is 100
    units), a gap after it; or the last book leaning back on the others, its
    lower left corner on the shelf, a gap after it. */
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.ends { display: flex; align-items: flex-end; margin-right: 1.4rem; --book: calc(11rem + 2 * .4rem); }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-end { display: block; border-bottom: 1px solid var(--ink-muted); }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.ends { display: flex; align-items: flex-end; padding-right: 1.4rem; --book: calc(11rem + 2 * .4rem); }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-end { display: block; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-end svg {
   display: block; height: calc(var(--book) * var(--h) / 100); width: calc(var(--book) * var(--w) / 100); overflow: visible;
-  fill: var(--surface); stroke: var(--ink-muted); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-linejoin: round;
+  fill: var(--surface); stroke: var(--line-strong); stroke-width: .8; vector-effect: non-scaling-stroke; stroke-linejoin: round;
 }
 /* The bookend's foot runs under the last book. */
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-end-bookend { margin-left: calc(var(--book) * -.14); position: relative; z-index: 0; border-bottom: 0; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-end-bookend { margin-left: calc(var(--book) * -.14); position: relative; z-index: 0; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-end-bookend svg { fill: none; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.ends .shelf-stand { position: relative; z-index: 1; }
 .bookshelf:not(.is-music)[data-view="spines"] .shelf-end { display: none; }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans { margin-left: calc((11rem + var(--spine-h, 0) * .4rem) * .2); margin-right: 1.4rem; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans { --lean: calc((11rem + var(--spine-h, 0) * .4rem) * .2); padding-left: var(--lean); padding-right: 1.4rem; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans .shelf-caption,
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans::after { margin-left: var(--lean); }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans .shelf-spine { transform: rotate(-11.5deg); transform-origin: 0 100%; }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright { margin-left: 0; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright { --lean: 0px; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright .shelf-spine { transform: none; }
 @media (max-width: 30rem) {
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.ends { --book: calc(8.5rem + 2 * .3rem); margin-right: .9rem; }
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans { margin-left: calc((8.5rem + var(--spine-h, 0) * .3rem) * .2); margin-right: .9rem; }
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright { margin-left: 0; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.ends { --book: calc(8.5rem + 2 * .3rem); padding-right: .9rem; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans { --lean: calc((8.5rem + var(--spine-h, 0) * .3rem) * .2); padding-right: .9rem; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright { --lean: 0px; }
 }
 
 /* A series with its own spines (decorate.py SERIES_SPINES): a silver ground,
@@ -768,9 +772,11 @@ html { scroll-behavior: smooth; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="series"] { gap: 3px; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="series"] .shelf-spine-title { font-size: 10.5px; letter-spacing: -.06em; }
 @media (max-width: 30rem) {
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine[data-label="series"] { height: calc(10.5rem + var(--spine-h, 0) * .3rem); }
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="series"] :is(.shelf-spine-author, .shelf-spine-series) { display: none; }
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="series"] .shelf-spine-title { font-size: 10px; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine[data-label="series"] { height: calc(11.5rem + var(--spine-h, 0) * .3rem); }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="series"] .shelf-spine-series { display: none; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="series"] .shelf-spine-volume { font-size: 0; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="series"] .shelf-spine-author { font-size: 9px; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="series"] .shelf-spine-title { font-size: 9.5px; }
 }
 
 /* When a spine's title would be cut (side.js), the label goes first, then the author. */
@@ -984,8 +990,9 @@ nav#toc + .side-calendars, .side-calendars + .side-backmatter { margin-top: 1.5e
 /* A title for which no step is free under the shelf is left out when its spine shows it whole (side.js). */
 .bookshelf .shelf-book.caption-off .shelf-caption, .bookshelf .shelf-book.caption-off::after { display: none; }
 /* On a phone the shelf is narrow: only books whose title the shelf does not show (covers, cut spines) get one below. */
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.title-fits .shelf-caption,
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.title-fits::after { display: none; }
 @media (max-width: 30rem) {
   .bookshelf:not(.is-music)[data-view="covers"] .bookshelf-books { --levels: 2; }
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.title-fits .shelf-caption,
-  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.title-fits::after { display: none; }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine:not([data-label]) .shelf-spine-title { font-size: 12px; }
 }

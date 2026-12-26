@@ -250,24 +250,29 @@ function captionSides() {
 // free, the title in the way is shortened.
 function placeCaptions(shelf, right) {
   const rows = new Map();
-  for (const book of shelf.querySelectorAll(".shelf-book")) {
+  const all = shelf.querySelectorAll(".shelf-book");
+  for (const book of all) {
     book.style.removeProperty("--level");
+    book.style.removeProperty("--row-levels");
     book.classList.remove("caption-off");
-    const caption = book.querySelector(".shelf-caption");
-    if (!caption) continue;
-    caption.style.removeProperty("max-width");
-    if (!caption.offsetParent) continue;
-    const bottom = Math.round(book.querySelector(".shelf-stand").getBoundingClientRect().bottom);
-    if (!rows.has(bottom)) rows.set(bottom, []);
-    rows.get(bottom).push(book);
+    book.querySelector(".shelf-caption")?.style.removeProperty("max-width");
+  }
+  for (const book of all) {
+    // Books of one row share the shelf's line, give or take a rounding pixel.
+    const bottom = book.querySelector(".shelf-stand").getBoundingClientRect().bottom;
+    const key = [...rows.keys()].find((k) => Math.abs(k - bottom) < 4) ?? bottom;
+    if (!rows.has(key)) rows.set(key, []);
+    rows.get(key).push(book);
   }
   const gap = 4;
   const levels = parseInt(getComputedStyle(shelf.querySelector(".bookshelf-books") || shelf).getPropertyValue("--levels")) || 4;
   const steps = Array.from({ length: levels }, (_, i) => levels - 1 - i);
   for (const books of rows.values()) {
     const placed = [];
+    const row = books.slice();
     for (const book of books) {
       const caption = book.querySelector(".shelf-caption");
+      if (!caption || !caption.offsetParent) continue;
       const rect = caption.getBoundingClientRect();
       const x = rect.left, width = rect.width;
       const left = x + width > right + 1;
@@ -299,9 +304,14 @@ function placeCaptions(shelf, right) {
           }
         }
       }
-      book.style.setProperty("--level", level);
-      placed.push({ x, from, to, level, left, caption });
+      placed.push({ x, from, to, level, left, caption, book });
     }
+    // Steps no title uses are taken out (the order of the rest stays), and the row
+    // keeps only as many steps under the shelf as its titles use.
+    const shown = placed.filter((p) => p.from > -1e9);
+    const usedSteps = [...new Set(shown.map((p) => p.level))].sort((m, n) => m - n);
+    for (const p of shown) p.book.style.setProperty("--level", usedSteps.indexOf(p.level));
+    for (const book of row) book.style.setProperty("--row-levels", Math.min(levels, usedSteps.length));
   }
 }
 captionSides();

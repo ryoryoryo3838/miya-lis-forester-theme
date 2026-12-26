@@ -722,19 +722,20 @@ def book_spine(book, title, authors):
 # screen readers; the books keep their order (newest first).
 SHELF_ENDS = ("bookend", "pot", "lean", "globe", "box", "lean", "stone")
 SHELF_OBJECTS = {
-    # viewBox width height, path; drawn at the shelf's height scale (1 unit = 1/100 of a book's height)
-    "bookend": (18, 62, "M18 62V2h-4v56H0"),
-    "pot": (48, 64, "M8 30h32l-4 34H12z M6 24h36v6H6z M24 24C22 12 14 6 6 4c2 10 8 18 18 20z M24 24c2-12 10-20 20-22-2 12-8 20-20 22z"),
-    "stone": (56, 30, "M4 30C4 14 18 4 32 4s20 10 20 26z"),
-    "box": (44, 40, "M2 40V8h40v32z M2 8l8-6h40l-8 6 M42 40l8-6V2"),
-    "globe": (44, 62, "M22 6a18 18 0 1 0 .1 0z M4 24h36 M22 6c-8 6-8 30 0 36 M22 6c8 6 8 30 0 36 M22 42v12 M10 62h24 M22 54v8"),
+    # width, height, left edge, path; drawn at the shelf's height scale (1 unit = 1/100 of a
+    # book's height). The view box starts at the drawing's left edge, so it touches the last book.
+    "bookend": (18, 62, 0, "M18 62V2h-4v56H0"),
+    "pot": (38, 64, 6, "M8 30h32l-4 34H12z M6 24h36v6H6z M24 24C22 12 14 6 6 4c2 10 8 18 18 20z M24 24c2-12 10-20 20-22-2 12-8 20-20 22z"),
+    "stone": (48, 30, 4, "M4 30C4 14 18 4 32 4s20 10 20 26z"),
+    "box": (48, 40, 2, "M2 40V8h40v32z M2 8l8-6h40l-8 6 M42 40l8-6V2"),
+    "globe": (36, 62, 4, "M22 6a18 18 0 1 0 .1 0z M4 24h36 M22 6c-8 6-8 30 0 36 M22 6c8 6 8 30 0 36 M22 42v12 M10 62h24 M22 54v8"),
 }
 
 
 def shelf_end(kind):
-    width, height, d = SHELF_OBJECTS[kind]
-    return ('<span class="shelf-end shelf-end-%s" aria-hidden="true"><svg viewBox="0 0 %d %d" '
-            'style="--w:%d;--h:%d" preserveAspectRatio="xMidYMax meet"><path d="%s"/></svg></span>') % (kind, width, height, width, height, d)
+    width, height, left, d = SHELF_OBJECTS[kind]
+    return ('<span class="shelf-end shelf-end-%s" aria-hidden="true"><svg viewBox="%d 0 %d %d" '
+            'style="--w:%d;--h:%d" preserveAspectRatio="xMinYMax meet"><path d="%s"/></svg></span>') % (kind, left, width, height, width, height, d)
 
 
 def shelf_clusters(books):
