@@ -75,10 +75,8 @@ import re
 import shutil
 import sys
 import unicodedata
-from calendar import Calendar
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from html.parser import HTMLParser
-from itertools import groupby
 
 from cards import HEIGHT as CARD_H, WIDTH as CARD_W, Card, text as plain, write_cards
 
@@ -678,107 +676,189 @@ def mark_bookshelf(page, books, english=False):
     return BOOKS_HEADER.sub(shelves, page)
 
 
-# The daily notes' page, a tree of taxon Daily, gathers every published day
-# under its heading in two views switched with [ タイムライン / カレンダー ]
-# (side.js keeps the choice): the timeline of the notes index, a month to a
-# group, each day with how its note opens; and a calendar, a table per month,
-# each day that has a note a link to it, with its opening words in the cell on
-# wide screens. Without the script the timeline shows. A day's note is a tree
-# of taxon Dates or one whose id is its day, YYMMDD, as the vault's daily
-# template makes them; its day is its \date or that id.
+# The journal: a note a day (taxon Dates), which stands in the report of its
+# week (Weekly), that in its month's (Monthly) and that in its year's (Yearly).
+# Each is named by its id: 261119, 26W47 (ISO 8601's week, from Monday), 2611,
+# 26. A week belongs to the month and year of its Thursday, so it has one
+# place; a period without a report still heads what was written in it. Only
+# published notes are in output/, so nothing here tells of any other.
+#
+# The journal's page, a tree of taxon Daily, shows all of it as nested trees,
+# newest first (daily_timeline). That page and every note of the journal also
+# have a small calendar in the side column, above Context (daily_calendar).
+JOURNAL_IDS = {"year": re.compile(r"\d{2}"), "month": re.compile(r"\d{4}"),
+               "week": re.compile(r"\d{2}W\d{2}"), "day": re.compile(r"\d{6}")}
+JOURNAL_TAXA = {"yearly": "year", "monthly": "month", "weekly": "week", "dates": "day"}
+JOURNAL_TAXON = re.compile(r"\\taxon\{\s*(Yearly|Monthly|Weekly|Dates|Daily)\s*\}", re.I)
 DAILY_HEADER = re.compile(r'(<section data-taxon="daily"[^>]*>\s*<header>.*?</header>)', re.S)
-DAY_ID = re.compile(r"(\d{2})(\d{2})(\d{2})")
-DAY_TAXON = re.compile(r"\\taxon\{\s*Dates\s*\}")
 DAY_NAME = re.compile(r"(?:\d{2}|\d{4})(-?)\d{2}\1\d{2}")  # a title that is only the day
-WEEKDAYS = {False: "日月火水木金土", True: ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")}
+WEEKDAYS = "月火水木金土日"
 DAY_LENGTH = 110
 
 
+class Journal:
+    def __init__(self):
+        self.pages = set()  # the trees of taxon Daily
+        self.notes = {}     # entry -> {"kind", "week", "title", "opening"}
+        self.tree = {}      # year -> month -> Monday of the week -> [day]
+
+
+JOURNAL = Journal()
+
+
 def day_opening(page):
-    """How a day's note opens: its paragraphs and list items, as plain text."""
+    """How a note of the journal opens: its paragraphs and list items before
+    any subtree, as plain text."""
     start = MAINMATTER.search(page, max(page.find("<article"), 0))
-    body = page[start.end():].split("<footer", 1)[0] if start else ""
-    parts = [plain(part) for part in re.findall(r"<(?:p|li)\b[^>]*>(.*?)(?=</?(?:p|li|ul|ol|section)\b)", body, re.S)]
+    body = re.split(r"<footer|<section", page[start.end():], maxsplit=1)[0] if start else ""
+    parts = [plain(part) for part in re.findall(r"<(?:p|li)\b[^>]*>(.*?)(?=</?(?:p|li|ul|ol)\b)", body, re.S)]
     words = " ".join(part for part in parts if part)
     return words[:DAY_LENGTH - 1].rstrip(" ,.、。") + "…" if len(words) > DAY_LENGTH else words
 
 
-def gather_days(entries):
-    days = []
-    for entry in entries:
+def day_id(day):
+    return day.strftime("%y%m%d")
+
+
+def week_id(week):
+    year, number, _ = week.isocalendar()
+    return "%02dW%02d" % (year % 100, number)
+
+
+def gather_journal(entries):
+    JOURNAL.__init__()
+    for entry in sorted(entries):
         source = os.path.join(site_dir, "trees", entry + ".tree")
-        if is_english(entry) or not os.path.isfile(source):
+        taxon = os.path.isfile(source) and JOURNAL_TAXON.search(read(source))
+        if not taxon:
             continue
-        text = read(source)
-        named = DAY_ID.fullmatch(entry)
-        if not (named or DAY_TAXON.search(text)):
+        kind = JOURNAL_TAXA.get(taxon.group(1).lower())
+        if not kind:
+            JOURNAL.pages.add(entry)
             continue
-        dates = TREE_DATE.findall(text)
+        if not JOURNAL_IDS[kind].fullmatch(entry):
+            continue
+        year, week = 2000 + int(entry[:2]), None
         try:
-            day = date.fromisoformat(max(dates) if dates else "20%s-%s-%s" % named.groups())
-        except (AttributeError, ValueError):
+            if kind == "week":
+                week = date.fromisocalendar(year, int(entry[3:]), 1)
+            elif kind == "day":
+                day = date(year, int(entry[2:4]), int(entry[4:]))
+                week = day - timedelta(day.weekday())
+            elif kind == "month":
+                date(year, int(entry[2:]), 1)
+        except ValueError:
             continue
+        if week:
+            thursday = week + timedelta(3)
+            days = JOURNAL.tree.setdefault(thursday.year, {}).setdefault(thursday.month, {}).setdefault(week, [])
+            if kind == "day":
+                days.append(day)
+        else:
+            months = JOURNAL.tree.setdefault(year, {})
+            if kind == "month":
+                months.setdefault(int(entry[2:]), {})
         page = read(os.path.join(output, entry, "index.html"))
         title = page_title(page, entry)
-        days.append({"entry": entry, "day": day, "title": "" if DAY_NAME.fullmatch(title) else title,
-                     "opening": day_opening(page)})
-    return sorted(days, key=lambda d: (d["day"], d["entry"]), reverse=True)
+        JOURNAL.notes[entry] = {"kind": kind, "week": week, "opening": day_opening(page),
+                                "title": "" if title == entry or DAY_NAME.fullmatch(title) else title}
 
 
-def daily_timeline(days, english):
-    months = []
-    for (year, month), notes in groupby(days, key=lambda d: (d["day"].year, d["day"].month)):
-        items = []
-        for note in notes:
-            day = note["day"]
-            weekday = WEEKDAYS[english][day.isoweekday() % 7]
-            label = "%s %d, %s" % (SHORT_MONTHS[month - 1], day.day, weekday) if english else "%d日（%s）" % (day.day, weekday)
-            title = " " + html.escape(note["title"]) if note["title"] else ""
-            items.append('<li><a class="daily-link" href="%s"><span class="timeline-title"><span class="taxon"><time datetime="%s">%s</time>.</span>%s</span>'
-                         '<span class="daily-opening">%s</span></a></li>'
-                         % (path(note["entry"]), day.isoformat(), label, title, html.escape(note["opening"])))
-        name = "%s %d" % (MONTHS[month - 1], year) if english else "%d年%d月" % (year, month)
-        months.append('<li><span class="timeline-year"><span class="taxon">%s.</span></span><ul>%s</ul></li>' % (name, "".join(items)))
-    return '<div class="callout daily-timeline" data-callout="timeline"><ul>%s</ul></div>' % "".join(months)
+def report_heading(label, entry, tag, current=None, span=""):
+    """A period as Forester heads a tree: its name as the taxon, then its
+    report's title and [id], or, without a report, the days it spans."""
+    note = JOURNAL.notes.get(entry)
+    if note:
+        link = '<a class="slug" href="%s"%s>[%s]</a>' % (path(entry), ' aria-current="page"' if entry == current else "", entry)
+        rest = " ".join(x for x in (html.escape(note["title"]), link) if x)
+    else:
+        rest = '<span class="daily-span">%s</span>' % span if span else ""
+    return '<%s class="daily-heading"><span class="taxon">%s.</span> %s</%s>' % (tag, label, rest, tag)
 
 
-def daily_calendar(days, english):
-    notes = {}
-    for note in days:
-        notes.setdefault(note["day"], note)
-    first, last = days[-1]["day"], days[0]["day"]
-    months = []
-    year, month = last.year, last.month
-    while (year, month) >= (first.year, first.month):
-        weeks = []
-        for week in Calendar(firstweekday=6).monthdatescalendar(year, month):
-            cells = []
-            for day in week:
-                note = notes.get(day)
-                if day.month != month:
-                    cells.append("<td></td>")
-                elif note:
-                    words = html.escape(note["title"] or note["opening"])
-                    cells.append('<td class="has-note"><a href="%s"><time datetime="%s">%d</time><span class="daily-words">%s</span></a></td>'
-                                 % (path(note["entry"]), day.isoformat(), day.day, words))
-                else:
-                    cells.append('<td><time datetime="%s">%d</time></td>' % (day.isoformat(), day.day))
-            weeks.append("<tr>%s</tr>" % "".join(cells))
-        name = "%s %d" % (MONTHS[month - 1], year) if english else "%d年%d月" % (year, month)
-        months.append('<table class="daily-month" data-month="%04d-%02d"><caption><span class="taxon">%s.</span></caption><thead><tr>%s</tr></thead><tbody>%s</tbody></table>'
-                      % (year, month, name, "".join('<th scope="col">%s</th>' % d for d in WEEKDAYS[english]), "".join(weeks)))
-        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
-    return '<div class="daily-calendar">%s</div>' % "".join(months)
+def report_opening(entry):
+    words = JOURNAL.notes.get(entry, {}).get("opening")
+    return '<p class="daily-opening">%s</p>' % html.escape(words) if words else ""
 
 
-def mark_daily(page, days, english=False):
-    if not days:
-        return page
-    names = (("timeline", "Timeline"), ("calendar", "Calendar")) if english else (("timeline", "タイムライン"), ("calendar", "カレンダー"))
-    views = " / ".join('<button type="button" data-view="%s">%s</button>' % name for name in names)
-    daily = ('<div class="daily" data-view="timeline"><div class="daily-views" role="group" aria-label="%s">[ %s ]</div>%s%s</div>'
-             % ("View" if english else "表示", views, daily_timeline(days, english), daily_calendar(days, english)))
-    return DAILY_HEADER.sub(lambda m: m.group(1) + daily, page)
+def newest(periods):
+    return sorted(periods.items(), reverse=True)
+
+
+def daily_timeline():
+    out = []
+    for year, months in newest(JOURNAL.tree):
+        entry, inner = "%02d" % (year % 100), []
+        for month, weeks in newest(months):
+            groups = []
+            for week, days in newest(weeks):
+                items = []
+                for day in sorted(days, reverse=True):
+                    note = JOURNAL.notes[day_id(day)]
+                    title = " " + html.escape(note["title"]) if note["title"] else ""
+                    items.append('<li><a class="daily-link" href="%s"><span class="daily-day"><span class="taxon"><time datetime="%s">%s%d日（%s）</time>.</span>%s</span>'
+                                 '<span class="daily-opening">%s</span></a></li>'
+                                 % (path(day_id(day)), day.isoformat(), "" if day.month == month else "%d月" % day.month, day.day,
+                                    WEEKDAYS[day.weekday()], title, html.escape(note["opening"])))
+                end = week + timedelta(6)
+                span = "%d月%d日–%s%d日" % (week.month, week.day, "" if end.month == week.month else "%d月" % end.month, end.day)
+                groups.append("<li>%s%s%s</li>" % (
+                    report_heading("W%02d" % week.isocalendar()[1], week_id(week), "h4", span=span), report_opening(week_id(week)),
+                    '<ul class="daily-days">%s</ul>' % "".join(items) if items else ""))
+            report = "%s%02d" % (entry, month)
+            inner.append("<li>%s%s%s</li>" % (report_heading("%d月" % month, report, "h3"), report_opening(report),
+                                              "<ul>%s</ul>" % "".join(groups) if groups else ""))
+        out.append('<section class="daily-year">%s%s<ul>%s</ul></section>' % (
+            report_heading("%d年" % year, entry, "h2"), report_opening(entry), "".join(inner)))
+    return '<div class="daily">%s</div>' % "".join(out)
+
+
+def mark_daily(page):
+    return DAILY_HEADER.sub(lambda m: m.group(1) + daily_timeline(), page) if JOURNAL.tree else page
+
+
+def daily_calendar(entry):
+    """The side column's calendar: the months that hold something, each a fold,
+    the one the page is in open. A month lists only the weeks with a note, and
+    a week shows a day without one as a dot, so a month of a few days is as
+    short as what was written in it. None for a page outside the journal."""
+    note = JOURNAL.notes.get(entry)
+    if not JOURNAL.tree or not (note or entry in JOURNAL.pages):
+        return None
+    year = 2000 + int(entry[:2]) if note else max(JOURNAL.tree)
+    month = None
+    if note and note["week"]:
+        thursday = note["week"] + timedelta(3)
+        year, month = thursday.year, thursday.month
+    elif note and note["kind"] == "month":
+        month = int(entry[2:])
+    month = month or max(JOURNAL.tree[year], default=None)
+    years = []
+    for y, months in newest(JOURNAL.tree):
+        folds = []
+        for m, weeks in newest(months):
+            rows = []
+            for week, days in sorted(weeks.items()):
+                cells = []
+                for day in (week + timedelta(n) for n in range(7)):
+                    if day in days:
+                        cells.append('<td><a href="%s"%s><time datetime="%s">%d</time></a></td>' % (
+                            path(day_id(day)), ' aria-current="page"' if day_id(day) == entry else "", day.isoformat(), day.day))
+                    else:
+                        cells.append("<td>·</td>")
+                name = "W%02d" % week.isocalendar()[1]
+                report = JOURNAL.notes.get(week_id(week))
+                if report:
+                    name = '<a href="%s" title="%s"%s>%s</a>' % (path(week_id(week)), html.escape(report["title"] or week_id(week), quote=True),
+                                                                 ' aria-current="page"' if week_id(week) == entry else "", name)
+                rows.append('<tr><th scope="row">%s.</th>%s</tr>' % (name, "".join(cells)))
+            table = '<table><thead><tr><td></td>%s</tr></thead><tbody>%s</tbody></table>' % (
+                "".join('<th scope="col">%s</th>' % d for d in WEEKDAYS), "".join(rows)) if rows else ""
+            folds.append('<li><details%s><summary>%s</summary>%s</details></li>' % (
+                " open" if (y, m) == (year, month) else "", report_heading("%d月" % m, "%02d%02d" % (y % 100, m), "span", entry), table))
+        years.append('<details class="calendar-year"%s><summary>%s</summary><ul>%s</ul></details>' % (
+            " open" if y == year else "", report_heading("%d年" % y, "%02d" % (y % 100), "span", entry), "".join(folds)))
+    return '<section class="block side-calendar"><header><h1>Calendar</h1></header><div class="mainmatter">%s</div></section>' % "".join(years)
 
 
 # The pages that open with the profile of the person this site belongs to: the
@@ -842,15 +922,17 @@ def backmatter(page, names):
     return parts
 
 
-def side_column(page):
+def side_column(page, calendar=None):
     """Wide screens: the table of contents and, under it, copies of the
     backmatter's Context and Backlinks, in one column to the right of the page
     that stays in sight as the page scrolls. side.js takes the copies away once
-    the backmatter itself comes into view at the foot of the page. A page with
-    neither keeps Forester's layout."""
+    the backmatter itself comes into view at the foot of the page. A page of the
+    journal has its calendar between the two. A page with neither keeps Forester's layout."""
     copies = "".join(section for _, section in backmatter(page, SIDE_BACKMATTER))
     if copies:
         copies = '<nav class="side-backmatter" aria-label="Context and backlinks">%s</nav>' % copies
+    if calendar:
+        copies = '<nav class="side-calendars" aria-label="Calendar">%s</nav>%s' % (calendar, copies)
     toc = TOC.search(page)
     if toc:
         return page[:toc.start()] + '<div class="side-column">' + toc.group(0) + copies + "</div>" + page[toc.end():]
@@ -860,7 +942,7 @@ def side_column(page):
                   page, count=1)
 
 
-def side_view(page, nav_part, other=None):
+def side_view(page, nav_part, other=None, calendar=None):
     """The navigation above the page, and, for narrow screens, the side view:
     copies of the table of contents and of each part of the backmatter, one
     after the other in a column to the right of the page, reached by
@@ -873,6 +955,8 @@ def side_view(page, nav_part, other=None):
     toc = TOC.search(page)
     if toc:
         parts.append(("toc", "Table of Contents", ID.sub("", toc.group(1)), " side-part--narrow"))
+    if calendar:
+        parts.append(("calendar", "Calendar", calendar, " side-part--narrow"))
     for name, section in backmatter(page, BACKMATTER):
         parts.append((name.lower(), name, section, " side-part--narrow"))
     links = lambda cls: "".join('<a class="%s side-tab--%s" href="#side-%s">[%s]</a>' % (cls, key, key, name)
@@ -1042,7 +1126,7 @@ def share_head(page, canonical, title, share_title, og_type, card, description, 
     return "<title>%s</title>" % html.escape(title) + "".join(parts)
 
 
-def dress(page, *, canonical, title, share_title, og_type, shell, home, card, entry=None, other=None, books=(), days=()):
+def dress(page, *, canonical, title, share_title, og_type, shell, home, card, entry=None, other=None, books=()):
     english = is_english(entry)
     page = mark_taxa(page)  # before side_view copies the backmatter
     page = mark_career(page)
@@ -1050,7 +1134,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, card, en
     page = mark_book(page, english)
     page = mark_bookshelf(page, books, english)
     page = mark_person(page, english)
-    page = mark_daily(page, days, english)
+    page = mark_daily(page)
     head = share_head(page, canonical, title, share_title, og_type, card,
                       describe(page, card, english), entry, other) + THEME_HEAD
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
@@ -1059,13 +1143,14 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, card, en
     page, titles = re.subn(r"<title>.*?</title>", "", page, count=1, flags=re.S)
     page, heads = re.subn(r"</head>", lambda _: head + "</head>", page, count=1)
     page, bodies = re.subn(r"<body>", lambda _: body, page, count=1)
-    view, edge, nav_top, tabs = side_view(page, shell, other)
+    calendar = daily_calendar(entry)
+    view, edge, nav_top, tabs = side_view(page, shell, other, calendar)
     # Wide screens: [Back to top], back to the site-name line; it shows at the
     # foot of the window once the page is scrolled (added after the side view
     # copies the table of contents).
     page = TOC.sub(lambda m: m.group(0)[:-len("</nav>")]
                    + '<a class="side-tab back-to-top" href="#home-link">[Back to top]</a></nav>', page, count=1)
-    page = side_column(page)
+    page = side_column(page, calendar)
     page = HOME_LINK.sub(lambda m: m.group(1) + "« " + SITE_NAME + m.group(2), page, count=1)
     page, logos = LOGO.subn(lambda m: m.group(0) + tabs, page, count=1)
     # The page and the side view side by side: the page in its own column.
@@ -1135,7 +1220,7 @@ def main():
 
     gather_people(entries)  # before the books: their records link the authors
     books = gather_books(entries)
-    days = gather_days(entries)
+    gather_journal(entries)
     cards = {}
     home_page = None
     for entry in sorted(entries):
@@ -1170,7 +1255,6 @@ def main():
             entry=entry,
             other=translation(entry, entries),
             books=books,
-            days=days,
         ))
 
     if home_page is None:
@@ -1188,7 +1272,6 @@ def main():
         entry=HOME,
         other=translation(HOME, entries),
         books=books,
-        days=days,
     ))
 
     drop_unshown_media()

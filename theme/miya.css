@@ -672,47 +672,70 @@ html { scroll-behavior: smooth; }
 
 /* ── Daily ──────────────────────────────────────────────────────────────── */
 
-/* The daily notes (taxon Daily), which decorate.py gathers: the timeline of
-   the notes index, a month to a group, or a calendar, switched with
-   [ タイムライン / カレンダー ] (side.js; without it the switch stays hidden
-   and the timeline shows). The calendar shows one month at a time, a table
-   between 1px rules: a day with a note is bold with the link underline, and
-   carries the note's opening words where the cell is wide enough. */
+/* The journal's page (taxon Daily): years, months, weeks and days as nested
+   trees, which decorate.py builds. What is in a month or a week hangs on a 1px
+   line with a branch to each; the days of a week hang on a rule of their own,
+   each on a small open circle, as in the timeline. */
 .daily { margin: var(--space-4) 0 var(--space-6); }
 #grid-wrapper > article:has(.daily) { width: 100%; }
-.daily-views { display: none; margin-bottom: var(--space-4); color: var(--ink-muted); font-weight: 200; }
-.daily.is-switchable .daily-views { display: block; }
-.daily :is(.daily-views, .daily-steps) button { font: inherit; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; cursor: pointer; }
-.daily :is(.daily-views, .daily-steps) button:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--green-soft); }
-.daily-steps button:disabled { visibility: hidden; }
-.daily-views button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
-.daily[data-view="timeline"] .daily-calendar, .daily[data-view="calendar"] .daily-timeline { display: none; }
-.daily-link { display: block; color: var(--ink); text-decoration: none; }
-.daily-timeline > ul > li > ul > li:hover { background: var(--hover); }
-.daily-link:hover { background: none; }
-.daily-link .taxon time { text-decoration: underline dotted var(--link-underline); text-underline-offset: .2em; }
+.daily ul { list-style: none; margin: 0; padding: 0; }
+.daily-year + .daily-year { margin-top: var(--space-6); }
+.daily-heading { margin: 0; font: var(--text-tree-title); }
+h4.daily-heading { font-size: 16px; }
+.daily-heading .taxon, .daily-day .taxon { color: var(--ink-taxon); }
+.daily-heading .slug { font-weight: 200; }
+.daily-span { font-weight: 400; color: var(--ink-muted); }
+.daily p.daily-opening { margin: 0; }
 .daily-opening { display: block; color: var(--ink-muted); }
+.daily-year > ul { margin: var(--space-3) 0 0 4px; }
+.daily li { position: relative; }
+.daily-year > ul > li { padding: 0 0 var(--space-6) 22px; }
+.daily-year > ul > li > ul { margin-top: var(--space-2); }
+.daily-year > ul > li > ul > li { padding: 0 0 var(--space-4) 22px; }
+.daily li:not(.daily-days > li)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.daily li:not(.daily-days > li)::after { content: ""; position: absolute; left: 0; top: 12px; width: 14px; border-top: 1px solid var(--line); }
+.daily li:last-child:not(.daily-days > li)::before { bottom: auto; height: 12px; }
+.daily .daily-days { margin: var(--space-1) 0 0 4px; border-left: 1px solid var(--line); }
+.daily-days > li { padding: var(--space-1) 0 var(--space-1) 18px; }
+.daily-days > li::before { content: ""; position: absolute; left: -4px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ink-muted); }
+.daily-link { display: block; border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; }
+.daily-link:hover { background: var(--hover); }
+.daily-day { display: block; font-weight: 700; }
+.daily-day time { text-decoration: underline dotted var(--link-underline); text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
 
-.daily-month { width: 100%; margin: 0; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.daily-month + .daily-month { margin-top: var(--space-8); }
-.daily-calendar.is-stepped .daily-month + .daily-month { margin-top: 0; }
-.daily-month caption { padding-bottom: var(--space-2); font: var(--text-tree-title); text-align: left; }
-.daily-month caption .taxon { color: var(--ink-taxon); }
-.daily-month th { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); color: var(--ink-muted); font-weight: 400; text-align: left; }
-.daily-month td { height: 6.4rem; padding: 0; border-bottom: 1px solid var(--line); color: var(--ink-muted); vertical-align: top; }
-.daily-month td > time, .daily-month td > a { display: block; padding: var(--space-1) var(--space-2); }
-.daily-month td > a { box-sizing: border-box; height: 100%; color: var(--ink); text-decoration: none; }
-.daily-month td > a:hover { background: var(--green-soft); }
-.daily-month td > a time { font-weight: 700; text-decoration: underline dotted var(--link-underline); text-underline-offset: .2em; }
-.daily-month .is-today time { padding-inline: 4px; margin-inline: -5px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
-.daily-month .is-today > time { display: inline-block; margin: 4px 3px; padding-block: 0; }
-.daily-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 2px; font-size: 13px; line-height: 19px; }
-.daily-steps { float: right; color: var(--ink-muted); font-weight: 200; }
-@media (max-width: 839px) {
-  .daily-month :is(th, td) { text-align: center; }
-  .daily-month td { height: 44px; vertical-align: middle; }
-  .daily-month td > a { display: grid; place-items: center; }
-  .daily-words { display: none; }
+/* The calendar of the journal's pages, in the side column above Context and,
+   on narrow screens, in the side view: folded months, only the weeks with a
+   note, a dot for a day without one. The page's own day, week, month or year
+   is marked in orange, as the contents mark theirs. */
+.side-calendars { margin-left: 1em; max-width: 40ex; }
+nav#toc + .side-calendars, .side-calendars + .side-backmatter { margin-top: 1.5em; }
+.side-calendar h1 { margin-top: 0; font-size: 16pt; }
+.side-calendar:hover { background: none; }
+.side-calendar ul { list-style: none; margin: 0 0 0 4px; padding: 0; }
+.side-calendar li { position: relative; padding: 1px 0 1px 20px; }
+.side-calendar li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
+.side-calendar li:last-child::before { bottom: auto; height: 13px; }
+.side-calendar li::after { content: ""; position: absolute; left: 0; top: 13px; width: 13px; border-top: 1px solid var(--line); }
+.side-calendar summary { list-style: none; cursor: pointer; border-radius: var(--radius-sm); }
+.side-calendar summary::-webkit-details-marker { display: none; }
+.side-calendar summary:hover { background: var(--hover); }
+.side-calendar .daily-heading { font-size: 16px; }
+.side-calendar details:not([open]) > summary::after { content: " …"; color: var(--ink-muted); }
+.side-calendar table { margin: 0 0 var(--space-2); border-collapse: collapse; font-variant-numeric: tabular-nums; color: var(--ink-muted); }
+.side-calendar :is(th, td) { min-width: 1.9em; padding: 2px 0; border: 0; text-align: center; font-weight: 400; }
+.side-calendar tbody th { padding-right: .4em; text-align: left; }
+.side-calendar table a { display: block; color: var(--ink); text-decoration: underline dotted var(--link-underline); text-underline-offset: 3px; }
+.side-calendar tbody th a { display: inline; }
+.side-calendar td a { font-weight: 700; }
+.side-calendar table a:hover { background: var(--green-soft); }
+.side-calendar a[aria-current] { color: var(--ink); font-weight: 700; text-decoration: underline 3px solid var(--orange); }
+@media (max-width: 1000px) {
+  .side-calendar summary { padding-block: 8px; }
+  .side-calendar li::after { top: 21px; }
+  .side-calendar li:last-child::before { height: 21px; }
+  .side-calendar table { width: 100%; }
+  .side-calendar :is(th, td) { height: 40px; padding: 0; line-height: 40px; vertical-align: middle; }
+  .side-calendar thead :is(th, td) { height: 28px; line-height: 28px; }
 }
 
 /* ── Sitemap ──────────────────────────────────────────────────────────────── */
