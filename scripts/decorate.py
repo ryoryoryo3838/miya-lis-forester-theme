@@ -808,8 +808,8 @@ def daily_timeline():
             report = "%s%02d" % (entry, month)
             inner.append("<li>%s%s%s</li>" % (report_heading("%d月" % month, report, "h3"), report_opening(report),
                                               "<ul>%s</ul>" % "".join(groups) if groups else ""))
-        out.append('<section class="daily-year">%s%s<ul>%s</ul></section>' % (
-            report_heading("%d年" % year, entry, "h2"), report_opening(entry), "".join(inner)))
+        out.append('<section class="daily-year">%s%s%s</section>' % (
+            report_heading("%d年" % year, entry, "h2"), report_opening(entry), "<ul>%s</ul>" % "".join(inner) if inner else ""))
     return '<div class="daily">%s</div>' % "".join(out)
 
 
@@ -817,9 +817,17 @@ def mark_daily(page):
     return DAILY_HEADER.sub(lambda m: m.group(1) + daily_timeline(), page) if JOURNAL.tree else page
 
 
+def calendar_fold(heading, inside, opened):
+    """A period of the calendar that folds, or, with only its own report, does not."""
+    if not inside:
+        return "<div>%s</div>" % heading
+    return "<details%s><summary>%s</summary>%s</details>" % (" open" if opened else "", heading, inside)
+
+
 def daily_calendar(entry):
     """The side column's calendar: the months that hold something, each a fold,
-    the one the page is in open. A month lists only the weeks with a note, and
+    the one the page is in open. A month lists only the weeks with a note or a
+    report, and
     a week shows a day without one as a dot, so a month of a few days is as
     short as what was written in it. None for a page outside the journal."""
     note = JOURNAL.notes.get(entry)
@@ -854,10 +862,10 @@ def daily_calendar(entry):
                 rows.append('<tr><th scope="row">%s.</th>%s</tr>' % (name, "".join(cells)))
             table = '<table><thead><tr><td></td>%s</tr></thead><tbody>%s</tbody></table>' % (
                 "".join('<th scope="col">%s</th>' % d for d in WEEKDAYS), "".join(rows)) if rows else ""
-            folds.append('<li><details%s><summary>%s</summary>%s</details></li>' % (
-                " open" if (y, m) == (year, month) else "", report_heading("%d月" % m, "%02d%02d" % (y % 100, m), "span", entry), table))
-        years.append('<details class="calendar-year"%s><summary>%s</summary><ul>%s</ul></details>' % (
-            " open" if y == year else "", report_heading("%d年" % y, "%02d" % (y % 100), "span", entry), "".join(folds)))
+            folds.append("<li>%s</li>" % calendar_fold(report_heading("%d月" % m, "%02d%02d" % (y % 100, m), "span", entry), table,
+                                                       (y, m) == (year, month)))
+        years.append(calendar_fold(report_heading("%d年" % y, "%02d" % (y % 100), "span", entry),
+                                   "<ul>%s</ul>" % "".join(folds) if folds else "", y == year))
     return '<section class="block side-calendar"><header><h1>Calendar</h1></header><div class="mainmatter">%s</div></section>' % "".join(years)
 
 
