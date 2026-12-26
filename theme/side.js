@@ -129,6 +129,55 @@ function bookshelves() {
 bookshelves();
 document.addEventListener("htmx:afterSettle", bookshelves);
 
+// The daily notes (taxon Daily) show as a timeline or a calendar; the switch
+// above them, [ タイムライン / カレンダー ], changes the view and remembers it.
+// The calendar shows one month at a time, the newest first, with a step to the
+// month before and after, and frames today.
+const DAILY_VIEW = "miya-daily-view";
+function dailyNotes() {
+  let saved = null;
+  try { saved = localStorage.getItem(DAILY_VIEW); } catch {}
+  for (const daily of document.querySelectorAll(".daily:not(.is-switchable)")) {
+    const buttons = daily.querySelectorAll(".daily-views button[data-view]");
+    const show = (view) => {
+      daily.dataset.view = view;
+      for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.view === view));
+    };
+    show(saved === "timeline" || saved === "calendar" ? saved : daily.dataset.view);
+    for (const button of buttons) button.addEventListener("click", () => {
+      show(button.dataset.view);
+      try { localStorage.setItem(DAILY_VIEW, button.dataset.view); } catch {}
+    });
+    const now = new Date(), two = (n) => String(n).padStart(2, "0");
+    daily.querySelector(`.daily-month time[datetime="${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}"]`)
+      ?.closest("td").classList.add("is-today");
+    // Newest first, as decorate.py writes them.
+    const calendar = daily.querySelector(".daily-calendar"), months = [...calendar.querySelectorAll(".daily-month")];
+    const name = (month) => Number(month.dataset.month.slice(5));
+    const english = document.documentElement.lang === "en";
+    const label = (month) => english ? month.querySelector("caption .taxon").textContent.slice(0, 3) : `${name(month)}月`;
+    months.forEach((month, i) => {
+      const steps = document.createElement("span");
+      steps.className = "daily-steps";
+      const step = (to, text) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = to ? text(label(to)) : "";
+        button.disabled = !to;
+        button.addEventListener("click", () => { month.hidden = true; to.hidden = false; to.querySelector(".daily-steps button:not(:disabled)")?.focus({ preventScroll: true }); });
+        return button;
+      };
+      steps.append(step(months[i + 1], (m) => `« ${m}`), " ", step(months[i - 1], (m) => `${m} »`));
+      month.querySelector("caption").prepend(steps);
+      month.hidden = i > 0;
+    });
+    calendar.classList.add("is-stepped");
+    daily.classList.add("is-switchable");
+  }
+}
+dailyNotes();
+document.addEventListener("htmx:afterSettle", dailyNotes);
+
 // A book's spine on the bookshelf takes the colours its note does not give
 // from its cover (decorate.py draws the spine; the plugin's src/spine.ts has
 // the same rules): the ground is the commonest colour along the cover's edge,

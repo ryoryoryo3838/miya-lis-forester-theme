@@ -670,6 +670,51 @@ html { scroll-behavior: smooth; }
 .callout[data-callout="timeline"] .timeline-title .taxon time { font-variant-numeric: tabular-nums; }
 .callout[data-callout="timeline"] .timeline-meta { display: block; color: var(--ink-muted); }
 
+/* ── Daily ──────────────────────────────────────────────────────────────── */
+
+/* The daily notes (taxon Daily), which decorate.py gathers: the timeline of
+   the notes index, a month to a group, or a calendar, switched with
+   [ タイムライン / カレンダー ] (side.js; without it the switch stays hidden
+   and the timeline shows). The calendar shows one month at a time, a table
+   between 1px rules: a day with a note is bold with the link underline, and
+   carries the note's opening words where the cell is wide enough. */
+.daily { margin: var(--space-4) 0 var(--space-6); }
+#grid-wrapper > article:has(.daily) { width: 100%; }
+.daily-views { display: none; margin-bottom: var(--space-4); color: var(--ink-muted); font-weight: 200; }
+.daily.is-switchable .daily-views { display: block; }
+.daily :is(.daily-views, .daily-steps) button { font: inherit; padding: 2px 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; cursor: pointer; }
+.daily :is(.daily-views, .daily-steps) button:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); background: var(--green-soft); }
+.daily-steps button:disabled { visibility: hidden; }
+.daily-views button[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+.daily[data-view="timeline"] .daily-calendar, .daily[data-view="calendar"] .daily-timeline { display: none; }
+.daily-link { display: block; color: var(--ink); text-decoration: none; }
+.daily-timeline > ul > li > ul > li:hover { background: var(--hover); }
+.daily-link:hover { background: none; }
+.daily-link .taxon time { text-decoration: underline dotted var(--link-underline); text-underline-offset: .2em; }
+.daily-opening { display: block; color: var(--ink-muted); }
+
+.daily-month { width: 100%; margin: 0; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.daily-month + .daily-month { margin-top: var(--space-8); }
+.daily-calendar.is-stepped .daily-month + .daily-month { margin-top: 0; }
+.daily-month caption { padding-bottom: var(--space-2); font: var(--text-tree-title); text-align: left; }
+.daily-month caption .taxon { color: var(--ink-taxon); }
+.daily-month th { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); color: var(--ink-muted); font-weight: 400; text-align: left; }
+.daily-month td { height: 6.4rem; padding: 0; border-bottom: 1px solid var(--line); color: var(--ink-muted); vertical-align: top; }
+.daily-month td > time, .daily-month td > a { display: block; padding: var(--space-1) var(--space-2); }
+.daily-month td > a { box-sizing: border-box; height: 100%; color: var(--ink); text-decoration: none; }
+.daily-month td > a:hover { background: var(--green-soft); }
+.daily-month td > a time { font-weight: 700; text-decoration: underline dotted var(--link-underline); text-underline-offset: .2em; }
+.daily-month .is-today time { padding-inline: 4px; margin-inline: -5px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.daily-month .is-today > time { display: inline-block; margin: 4px 3px; padding-block: 0; }
+.daily-words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-top: 2px; font-size: 13px; line-height: 19px; }
+.daily-steps { float: right; color: var(--ink-muted); font-weight: 200; }
+@media (max-width: 839px) {
+  .daily-month :is(th, td) { text-align: center; }
+  .daily-month td { height: 44px; vertical-align: middle; }
+  .daily-month td > a { display: grid; place-items: center; }
+  .daily-words { display: none; }
+}
+
 /* ── Sitemap ──────────────────────────────────────────────────────────────── */
 
 /* "> [!sitemap]", the pages of the site under their subjects: a nested bullet

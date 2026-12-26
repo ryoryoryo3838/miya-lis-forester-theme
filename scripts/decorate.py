@@ -75,8 +75,10 @@ import re
 import shutil
 import sys
 import unicodedata
-from datetime import datetime
+from calendar import Calendar
+from datetime import date, datetime
 from html.parser import HTMLParser
+from itertools import groupby
 
 from cards import HEIGHT as CARD_H, WIDTH as CARD_W, Card, text as plain, write_cards
 
@@ -676,6 +678,109 @@ def mark_bookshelf(page, books, english=False):
     return BOOKS_HEADER.sub(shelves, page)
 
 
+# The daily notes' page, a tree of taxon Daily, gathers every published day
+# under its heading in two views switched with [ タイムライン / カレンダー ]
+# (side.js keeps the choice): the timeline of the notes index, a month to a
+# group, each day with how its note opens; and a calendar, a table per month,
+# each day that has a note a link to it, with its opening words in the cell on
+# wide screens. Without the script the timeline shows. A day's note is a tree
+# of taxon Dates or one whose id is its day, YYMMDD, as the vault's daily
+# template makes them; its day is its \date or that id.
+DAILY_HEADER = re.compile(r'(<section data-taxon="daily"[^>]*>\s*<header>.*?</header>)', re.S)
+DAY_ID = re.compile(r"(\d{2})(\d{2})(\d{2})")
+DAY_TAXON = re.compile(r"\\taxon\{\s*Dates\s*\}")
+DAY_NAME = re.compile(r"(?:\d{2}|\d{4})(-?)\d{2}\1\d{2}")  # a title that is only the day
+WEEKDAYS = {False: "日月火水木金土", True: ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")}
+DAY_LENGTH = 110
+
+
+def day_opening(page):
+    """How a day's note opens: its paragraphs and list items, as plain text."""
+    start = MAINMATTER.search(page, max(page.find("<article"), 0))
+    body = page[start.end():].split("<footer", 1)[0] if start else ""
+    parts = [plain(part) for part in re.findall(r"<(?:p|li)\b[^>]*>(.*?)(?=</?(?:p|li|ul|ol|section)\b)", body, re.S)]
+    words = " ".join(part for part in parts if part)
+    return words[:DAY_LENGTH - 1].rstrip(" ,.、。") + "…" if len(words) > DAY_LENGTH else words
+
+
+def gather_days(entries):
+    days = []
+    for entry in entries:
+        source = os.path.join(site_dir, "trees", entry + ".tree")
+        if is_english(entry) or not os.path.isfile(source):
+            continue
+        text = read(source)
+        named = DAY_ID.fullmatch(entry)
+        if not (named or DAY_TAXON.search(text)):
+            continue
+        dates = TREE_DATE.findall(text)
+        try:
+            day = date.fromisoformat(max(dates) if dates else "20%s-%s-%s" % named.groups())
+        except (AttributeError, ValueError):
+            continue
+        page = read(os.path.join(output, entry, "index.html"))
+        title = page_title(page, entry)
+        days.append({"entry": entry, "day": day, "title": "" if DAY_NAME.fullmatch(title) else title,
+                     "opening": day_opening(page)})
+    return sorted(days, key=lambda d: (d["day"], d["entry"]), reverse=True)
+
+
+def daily_timeline(days, english):
+    months = []
+    for (year, month), notes in groupby(days, key=lambda d: (d["day"].year, d["day"].month)):
+        items = []
+        for note in notes:
+            day = note["day"]
+            weekday = WEEKDAYS[english][day.isoweekday() % 7]
+            label = "%s %d, %s" % (SHORT_MONTHS[month - 1], day.day, weekday) if english else "%d日（%s）" % (day.day, weekday)
+            title = " " + html.escape(note["title"]) if note["title"] else ""
+            items.append('<li><a class="daily-link" href="%s"><span class="timeline-title"><span class="taxon"><time datetime="%s">%s</time>.</span>%s</span>'
+                         '<span class="daily-opening">%s</span></a></li>'
+                         % (path(note["entry"]), day.isoformat(), label, title, html.escape(note["opening"])))
+        name = "%s %d" % (MONTHS[month - 1], year) if english else "%d年%d月" % (year, month)
+        months.append('<li><span class="timeline-year"><span class="taxon">%s.</span></span><ul>%s</ul></li>' % (name, "".join(items)))
+    return '<div class="callout daily-timeline" data-callout="timeline"><ul>%s</ul></div>' % "".join(months)
+
+
+def daily_calendar(days, english):
+    notes = {}
+    for note in days:
+        notes.setdefault(note["day"], note)
+    first, last = days[-1]["day"], days[0]["day"]
+    months = []
+    year, month = last.year, last.month
+    while (year, month) >= (first.year, first.month):
+        weeks = []
+        for week in Calendar(firstweekday=6).monthdatescalendar(year, month):
+            cells = []
+            for day in week:
+                note = notes.get(day)
+                if day.month != month:
+                    cells.append("<td></td>")
+                elif note:
+                    words = html.escape(note["title"] or note["opening"])
+                    cells.append('<td class="has-note"><a href="%s"><time datetime="%s">%d</time><span class="daily-words">%s</span></a></td>'
+                                 % (path(note["entry"]), day.isoformat(), day.day, words))
+                else:
+                    cells.append('<td><time datetime="%s">%d</time></td>' % (day.isoformat(), day.day))
+            weeks.append("<tr>%s</tr>" % "".join(cells))
+        name = "%s %d" % (MONTHS[month - 1], year) if english else "%d年%d月" % (year, month)
+        months.append('<table class="daily-month" data-month="%04d-%02d"><caption><span class="taxon">%s.</span></caption><thead><tr>%s</tr></thead><tbody>%s</tbody></table>'
+                      % (year, month, name, "".join('<th scope="col">%s</th>' % d for d in WEEKDAYS[english]), "".join(weeks)))
+        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    return '<div class="daily-calendar">%s</div>' % "".join(months)
+
+
+def mark_daily(page, days, english=False):
+    if not days:
+        return page
+    names = (("timeline", "Timeline"), ("calendar", "Calendar")) if english else (("timeline", "タイムライン"), ("calendar", "カレンダー"))
+    views = " / ".join('<button type="button" data-view="%s">%s</button>' % name for name in names)
+    daily = ('<div class="daily" data-view="timeline"><div class="daily-views" role="group" aria-label="%s">[ %s ]</div>%s%s</div>'
+             % ("View" if english else "表示", views, daily_timeline(days, english), daily_calendar(days, english)))
+    return DAILY_HEADER.sub(lambda m: m.group(1) + daily, page)
+
+
 # The pages that open with the profile of the person this site belongs to: the
 # About tree itself and Home, which embeds it without its heading. The profile
 # is whatever stands before the first subtree, or the end of the block it is
@@ -937,7 +1042,7 @@ def share_head(page, canonical, title, share_title, og_type, card, description, 
     return "<title>%s</title>" % html.escape(title) + "".join(parts)
 
 
-def dress(page, *, canonical, title, share_title, og_type, shell, home, card, entry=None, other=None, books=()):
+def dress(page, *, canonical, title, share_title, og_type, shell, home, card, entry=None, other=None, books=(), days=()):
     english = is_english(entry)
     page = mark_taxa(page)  # before side_view copies the backmatter
     page = mark_career(page)
@@ -945,6 +1050,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, card, en
     page = mark_book(page, english)
     page = mark_bookshelf(page, books, english)
     page = mark_person(page, english)
+    page = mark_daily(page, days, english)
     head = share_head(page, canonical, title, share_title, og_type, card,
                       describe(page, card, english), entry, other) + THEME_HEAD
     body = '<body class="miya-native%s">' % (" miya-home" if home else "")
@@ -1029,6 +1135,7 @@ def main():
 
     gather_people(entries)  # before the books: their records link the authors
     books = gather_books(entries)
+    days = gather_days(entries)
     cards = {}
     home_page = None
     for entry in sorted(entries):
@@ -1063,6 +1170,7 @@ def main():
             entry=entry,
             other=translation(entry, entries),
             books=books,
+            days=days,
         ))
 
     if home_page is None:
@@ -1080,6 +1188,7 @@ def main():
         entry=HOME,
         other=translation(HOME, entries),
         books=books,
+        days=days,
     ))
 
     drop_unshown_media()
