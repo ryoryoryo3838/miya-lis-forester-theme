@@ -740,9 +740,9 @@ html { scroll-behavior: smooth; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans { --lean: calc((11rem + var(--spine-h, 0) * .4rem) * .2); padding-left: var(--lean); padding-right: 1.4rem; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans .shelf-caption,
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans::after { margin-left: var(--lean); }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans .shelf-spine { transform: rotate(-11.5deg); transform-origin: 0 100%; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans .shelf-spine { transform: rotate(-11.5deg); transform-origin: 0 100%; border-bottom: 1px solid var(--line-strong); }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright { --lean: 0px; }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright .shelf-spine { transform: none; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans.upright .shelf-spine { transform: none; border-bottom: 0; }
 @media (max-width: 30rem) {
   .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.ends { --book: calc(8.5rem + 2 * .3rem); padding-right: .9rem; }
   .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.leans { --lean: calc((8.5rem + var(--spine-h, 0) * .3rem) * .2); padding-right: .9rem; }
