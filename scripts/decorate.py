@@ -391,6 +391,56 @@ def isbn_text(value):
     return digits if len(digits) in (10, 13) else value
 
 
+# A book's cover is 版元ドットコム's (img.hanmoto.com), shown from its own
+# address, unaltered, to introduce the book; it is never copied to the site.
+# Where it has none (it answers a 50x71 placeholder), or the note says
+# `cover: none`, or the publisher is one that refuses individuals' use of
+# covers, the book gets a cover drawn from its record (title, authors, label)
+# instead; a cover saved in the note only fills in where 版元ドットコム has none.
+# side.js swaps a cover that fails to load. The plugin's src/cover.ts has the
+# same rules.
+HANMOTO_COVER = "https://img.hanmoto.com/bd/img/%s.jpg"
+HANMOTO_PAGE = "https://www.hanmoto.com/bd/isbn/%s"
+# Publishers whose covers are not shown, by their ISBN prefix (978-4 and the
+# publisher's code): one line takes a publisher's covers down.
+NO_COVER_PUBLISHERS = {
+    "978406": "講談社",  # grants no use to individuals (kodansha.co.jp/copyright.html)
+    "978408": "集英社",  # reported to refuse individuals' use of covers
+}
+DRAWN_COLORS = ("#2f4f6f", "#7a3b2e", "#3d5a3d", "#5b4a7a", "#8a6d2f", "#6b3d5a", "#3a6a6a", "#5a5a5a")
+
+
+def isbn13(value):
+    digits = re.sub(r"[^0-9X]", "", (value or "").upper())
+    if len(digits) == 10:
+        body = "978" + digits[:9]
+        digits = body + str((10 - sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(body)) % 10) % 10)
+    return digits if re.fullmatch(r"97[89]\d{10}", digits) else None
+
+
+def book_cover(metas, saved=None):
+    """(the cover's address or None, the saved cover's address to fall back to, the book's 版元ドットコム page)."""
+    isbn = isbn13((metas.get("isbn") or [""])[0])
+    if "none" in metas.get("cover", []) or (isbn and isbn[:6] in NO_COVER_PUBLISHERS):
+        return None, None, None
+    if isbn:
+        return HANMOTO_COVER % isbn, saved, HANMOTO_PAGE % isbn
+    return saved, None, None
+
+
+def drawn_cover(title, authors, label, color=None, cls="drawn-cover"):
+    """A cover drawn from the book's record: a colour band, the title, the authors and the label at the foot."""
+    color = color if color and SPINE_COLOR.fullmatch(color) else DRAWN_COLORS[hashlib.sha256((label or title).encode()).digest()[0] % len(DRAWN_COLORS)]
+    return ('<span class="%s" style="--cover-color:%s" aria-hidden="true"><span class="drawn-band"></span>'
+            '<span class="drawn-title">%s</span><span class="drawn-author">%s</span><span class="drawn-label">%s</span></span>') % (
+                cls, color, title, authors, html.escape(label or ""))
+
+
+def cover_image(src, fallback, cls):
+    return '<img class="%s" src="%s" alt="" loading="lazy" crossorigin="anonymous"%s>' % (
+        cls, html.escape(src, quote=True), ' data-fallback="%s"' % html.escape(fallback, quote=True) if fallback else "")
+
+
 def book_record(metas, cover, english, fields=BOOK_FIELDS, kind=""):
     rows = []
     for key, ja, en in fields:
@@ -412,9 +462,19 @@ def book_record(metas, cover, english, fields=BOOK_FIELDS, kind=""):
             value = html.escape(", ".join(values))
         rows.append('<li><span class="book-field">%s</span><span class="book-value">%s</span></li>'
                     % (en if english else ja, value))
-    if not rows and not cover:
+    if not rows and not cover and kind:
         return ""
-    cover = re.sub(r"^<img\b", '<img class="book-cover"', cover) if cover else ""
+    if kind:
+        cover = re.sub(r"^<img\b", '<img class="book-cover"', cover) if cover else ""
+    else:
+        saved = re.search(r'\ssrc="([^"]+)"', cover) if cover else None
+        src, fallback, page = book_cover(metas, html.unescape(saved.group(1)) if saved else None)
+        title = html.escape((metas.get("title") or [""])[0])
+        drawn = drawn_cover(title, html.escape(", ".join(metas.get("author", []))),
+                            (metas.get("series") or metas.get("venue") or [""])[0], (metas.get("spine-color") or [None])[0],
+                            "book-cover drawn-cover")
+        image = cover_image(src, fallback, "book-cover") if src else ""
+        cover = ('<a class="book-cover-link" href="%s">%s</a>' % (page, image) if image and page else image) + drawn
     fields = '<ul class="book-fields">%s</ul>' % "".join(rows) if rows else ""
     return '<div class="book-record%s">%s%s</div>' % (kind, cover, fields)
 
@@ -431,6 +491,10 @@ def mark_book(page, english=False):
                 header = re.sub(r'<li\s+class="meta-item">(?:<a[^>]*>%s</a>|%s)</li>' % (value, value), "", header)
         music = m.group(1).startswith('<section data-taxon="record"')
         cover = None if slug and slug.group(1) in UNWRITTEN else m.group(6)
+        if not music:
+            title = re.search(r"<h1[^>]*>(.*?)</h1>", header, re.S)
+            title = title and re.sub(r'<span\s+class="taxon">.*?</span>|<a\s+class="slug".*?</a>', "", title.group(1), flags=re.S)
+            metas = dict(metas, title=[html.unescape(re.sub(r"<[^>]+>", "", title)).strip()] if title else [])
         record = book_record(metas, cover, english, *((RECORD_FIELDS, " is-music") if music else ()))
         return m.group(1) + header + m.group(3) + record + (m.group(4) or "")
     return BOOK_HEADER.sub(record, page)
@@ -565,7 +629,7 @@ def gather_books(entries):
                       "date": max(dates) if dates else "", "authors": metas.get("author", []),
                       "series": first("series"), "call-number": first("call-number"),
                       "spine-color": first("spine-color"), "spine-ink": first("spine-ink"),
-                      "spine": html.unescape(spine.group(1)) if spine else None})
+                      "spine": html.unescape(spine.group(1)) if spine else None, "metas": metas})
     books.sort(key=lambda book: book["title"])
     books.sort(key=lambda book: book["date"], reverse=True)
     return books
@@ -608,26 +672,41 @@ def bookshelf(books, english=False, shelf="books"):
     if not books:
         return ""
     items = []
+    sourced = False
     for book in books:
         title = html.escape(book["title"])
         authors = html.escape(", ".join(book["authors"]))
         # The spine's height and width, from the id, so a book keeps its own.
         digest = hashlib.sha256(book["entry"].encode()).digest()
-        cover = ('<img class="shelf-cover" src="%s" alt="" loading="lazy">' % html.escape(book["cover"], quote=True)
-                 if book["cover"] else "")
+        if shelf == "records":
+            cover = ('<img class="shelf-cover" src="%s" alt="" loading="lazy">' % html.escape(book["cover"], quote=True)
+                     if book["cover"] else "")
+        else:
+            src, fallback, _ = book_cover(book["metas"], book["cover"])
+            sourced = sourced or bool(src and src.startswith("https://img.hanmoto.com/"))
+            cover = (cover_image(src, fallback, "shelf-cover") if src else "") + drawn_cover(
+                title, authors, book.get("series") or (book["metas"].get("venue") or [""])[0], book.get("spine-color"))
         spine = ('<span class="shelf-spine"><span class="shelf-spine-title">%s</span><span class="shelf-spine-author">%s</span></span>'
                  % (title, authors)) if shelf == "records" else book_spine(book, title, authors)
         items.append(
             '<li class="shelf-book%s" style="--spine-h:%d;--spine-w:%d">'
             '<a class="shelf-link" href="%s"><span class="shelf-stand">%s%s'
             '</span><span class="shelf-caption"><span class="shelf-title">%s</span><span class="shelf-author">%s</span></span></a></li>'
-            % (" has-cover" if cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
+            % (" has-cover" if "<img" in cover else "", digest[0] % 5, digest[1] % 4, path(book["entry"]),
                cover, spine, title, authors))
     views = " / ".join('<button type="button" data-view="%s">%s</button>' % (view, en if english else ja)
                        for view, ja, en in SHELF_VIEWS[shelf])
+    credit = ""
+    if sourced:
+        credit = ('<p class="shelf-credit">%s</p>' % (
+            'Covers are shown from <a href="https://www.hanmoto.com/">Hanmoto.com</a> to introduce the books. '
+            'If you hold the rights to a cover and object to it appearing here, please <a href="%s">contact me</a> '
+            'and it will be taken down promptly.' % path("contact", "en") if english else
+            '書影は<a href="https://www.hanmoto.com/">版元ドットコム</a>から、本の紹介のために表示しています。'
+            '権利者の方で掲載に問題がある場合は、<a href="%s">お問い合わせ</a>ください。すみやかに取り下げます。' % path("contact")))
     return ('<div class="bookshelf%s" data-view="covers"><div class="bookshelf-views" role="group" aria-label="%s">[ %s ]</div>'
-            '<ul class="bookshelf-books">%s</ul></div>') % (
-                " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items))
+            '<ul class="bookshelf-books">%s</ul>%s</div>') % (
+                " is-music" if shelf == "records" else "", "View" if english else "表示", views, "".join(items), credit)
 
 
 # The songs last added to a YouTube playlist stand above the record shelf, on

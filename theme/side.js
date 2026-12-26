@@ -178,6 +178,7 @@ function spineColors() {
     const cover = spine.closest(".shelf-stand")?.querySelector("img.shelf-cover");
     if (!cover || !(needColor || needInk)) continue;
     const img = new Image();
+    if (/^https?:/.test(cover.getAttribute("src"))) img.crossOrigin = "anonymous";
     img.onload = () => {
       try {
         const w = 48, h = Math.max(1, Math.round(48 * img.naturalHeight / Math.max(1, img.naturalWidth)));
@@ -195,3 +196,24 @@ function spineColors() {
 }
 spineColors();
 document.addEventListener("htmx:afterSettle", spineColors);
+
+// A book's cover from 版元ドットコム (decorate.py book_cover) that does not
+// load, or loads as its 50x71 "no image" placeholder, gives way to the cover
+// saved in the note (data-fallback) or, failing that, to the drawn cover.
+function coverFallbacks() {
+  for (const img of document.querySelectorAll("img.shelf-cover:not([data-checked]), img.book-cover:not([data-checked])")) {
+    img.dataset.checked = "";
+    const fail = () => {
+      const fallback = img.dataset.fallback;
+      if (fallback) { delete img.dataset.fallback; img.removeAttribute("crossorigin"); img.src = fallback; return; }
+      img.closest(".shelf-book")?.classList.remove("has-cover");
+      (img.closest(".book-cover-link") || img).remove();
+    };
+    const check = () => { if (img.naturalWidth <= 60 && img.naturalHeight <= 80) fail(); };
+    img.addEventListener("error", fail);
+    img.addEventListener("load", check);
+    if (img.complete) img.naturalWidth ? check() : fail();
+  }
+}
+coverFallbacks();
+document.addEventListener("htmx:afterSettle", coverFallbacks);
