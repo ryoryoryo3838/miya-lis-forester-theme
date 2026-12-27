@@ -895,7 +895,54 @@ def recent_favs(english=False):
             '<p class="shelf-note">%s</p>') % ("Recent favourites" if english else "最近のfav", "".join(items), note)
 
 
-def mark_bookshelf(page, books, english=False):
+# The shelf page lists its books as ordinary links ([[book]] in a bulleted
+# list), and the shelf stands in the list's order. The list is the first one
+# in the page's own text whose every item is a single link to a tree; the
+# shelf replaces it (its titles are under the shelf, in 書名の一覧). A book
+# note the list leaves out is not on the shelf, and a link that is not a
+# published tree (a private note) is passed over. An English page takes its
+# twin's list when it has none. A page with no such list shows every book,
+# newest first, as before.
+SHELF_SECTION = re.compile(r'<section data-taxon="(?:books|records)"[^>]*>\s*<header>.*?</header>\s*<div\s+class="mainmatter">', re.S)
+SHELF_LIST = re.compile(r'<(ul|ol)\b[^>]*>(.*?)</\1>', re.S)
+SHELF_ITEM = re.compile(r'<li>\s*<span\s+class="link local">\s*<a\s+href="/([^"/?#]+)/?(?:\?[^"]*)?"[^>]*>.*?</a>\s*</span>\s*</li>', re.S)
+
+
+def shelf_list(page):
+    """The page's book list: (its span in the page, the linked trees in order), or None."""
+    section = SHELF_SECTION.search(page)
+    if not section:
+        return None
+    end = page.find("<section", section.end())
+    for match in SHELF_LIST.finditer(page, section.end(), end if end >= 0 else len(page)):
+        items = re.findall(r"<li\b", match.group(2))
+        linked = SHELF_ITEM.findall(match.group(2))
+        if items and len(linked) == len(items):
+            return match.span(), linked
+    return None
+
+
+SHELF_ORDERS = {}  # shelf page -> its books' trees, in the list's order
+
+
+def gather_shelf_orders(entries):
+    for entry in entries:
+        source = os.path.join(output, entry, "index.html")
+        found = os.path.isfile(source) and shelf_list(mark_taxa(read(source)))
+        if found:
+            SHELF_ORDERS[entry] = found[1]
+
+
+def mark_bookshelf(page, books, english=False, entry=None):
+    found = shelf_list(page)
+    if found:
+        (start, end), _ = found
+        page = page[:start] + page[end:]
+    order = SHELF_ORDERS.get(entry) or (SHELF_ORDERS.get(entry[:-len(EN)]) if entry and is_english(entry) else None)
+    if order:
+        known = {book["entry"]: book for book in books}
+        books = [known[name] for name in dict.fromkeys(order) if name in known]
+
     def shelves(m):
         shelf = bookshelf(books, english, m.group(2))
         recent = recent_favs(english) if m.group(2) == "records" else ""
@@ -1376,7 +1423,7 @@ def dress(page, *, canonical, title, share_title, og_type, shell, home, card, en
     page = mark_career(page)
     page = mark_timeline(page, english)
     page = mark_book(page, english)
-    page = mark_bookshelf(page, books, english)
+    page = mark_bookshelf(page, books, english, entry)
     page = mark_person(page, english)
     page = mark_daily(page)
     head = share_head(page, canonical, title, share_title, og_type, card,
@@ -1464,6 +1511,7 @@ def main():
 
     gather_people(entries)  # before the books: their records link the authors
     books = gather_books(entries)
+    gather_shelf_orders(entries)
     gather_journal(entries)
     cards = {}
     home_page = None
