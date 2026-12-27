@@ -643,11 +643,34 @@ def gather_books(entries):
 # The same rules are the plugin's src/spine.ts.
 SPINE_LABELS = {"講談社文庫": "kodansha-bunko", "電撃文庫": "dengeki-bunko"}
 SPINE_COLOR = re.compile(r"#[0-9A-Fa-f]{6}")
-# 講談社文庫: each author's spines are one colour of ten, the author's choice;
-# known ones here, by name (spaces ignored). 森博嗣 = 灰, measured on a scan of
-# the colour chart (loit.hatenablog.com, 2018/12/31) and a photo of his spine.
+# 講談社文庫: each author's spines are one colour of the label's set, the
+# author's choice. The groups below are read from a chart of authors by
+# colour (names whose box could not be read with confidence are left out);
+# the colours are the chart's flat ones, checked against photos of spines.
 # An author not listed gets a plain paper spine; spine-color sets one.
-KODANSHA_COLORS = {"森博嗣": "#8b9793"}
+KODANSHA_GROUPS = {
+    "#2a2a2a": "横山秀夫",
+    "#5bbd98": "北山猛邦 綾辻行人 司馬遼太郎 倉知淳 有川浩 高田崇史 須藤古都離 折原一 乃南アサ 古川薫",
+    "#7ccdf0": ("重松清 高野和明 五木寛之 辻村深月 有栖川有栖 藤原伊織 秦建日子 早瀬乱 角岡伸彦 三浦明博 "
+                "百田尚樹 桐野夏生 内田康夫 加納朋子 北村薫 芦辺拓 太田忠司 岡嶋二人 殊能将之 吉村昭 "
+                "はやみねかおる いとうせいこう 永井均 中井英夫"),
+    "#bdbcae": ("一穂ミチ 森博嗣 京極夏彦 丸谷才一 貫井徳郎 井上夢人 松本清張 池波正太郎 月村了衛 こだま "
+                "斎藤栄 高村薫 福井晴敏 小野寺史宜"),
+    "#b4b8de": "山口雅也 浅田次郎 伊坂幸太郎 吉川英治 小野不由美 佐野洋 五十嵐律人 浦賀和宏 黒崎緑 斎藤肇 司凍季 道尾秀介",
+    "#c3d82c": "若竹七海 西條奈加 西澤保彦 霧舎巧 鎌田慧 水木しげる 畑村洋太郎 鯨統一郎 麻耶雄嵩 乙武洋匡 柳田邦男 ドウス昌代 鮎川哲也",
+    "#d2aa7e": "滝口悠生 乾くるみ 蔵前仁一 小森健太朗 佐高信 船山馨 柳美里",
+    "#e0456c": "吉橋通夫 香月日輪",
+    "#f0a8c2": ("大山淳子 首藤瓜於 駒田信二 桜庭一樹 柴田よしき 清涼院流水 舞城王太郎 森村誠一 山村美紗 "
+                "平岩弓枝 岸本英夫 橘もも 浅生鴨 南杏子 内田洋子"),
+    "#ee6431": "吉川英梨 早坂吝 柴田錬三郎 陳舜臣 宮部みゆき 夏樹静子 西村寿行 山田正紀 田中芳樹 山田風太郎 高橋克彦",
+    "#f5a12a": "東野圭吾 西村京太郎 真保裕一 山本一力 赤川次郎 篠田真由美 高野秀行 野村進 向田邦子",
+    "#f8d02a": ("川上未映子 我孫子武丸 東浩紀 井上ひさし 石川英輔 佐藤究 島田荘司 池井戸潤 桑田佳祐 村上春樹 "
+                "上橋菜穂子 泉麻人 恩田陸 内館牧子 高杉良 円城塔 村上龍 オノ・ヨーコ 歌野晶午 笠井潔 北森鴻 "
+                "蘇部健一 竹本健治 二階堂黎人 法月綸太郎 吉村達也 山岡荘八 遠藤周作 中島らも 土橋章宏 甘糟りり子 阿刀田高"),
+}
+KODANSHA_COLORS = {name: color for color, names in KODANSHA_GROUPS.items() for name in names.split()}
+# The call number: the author's kana and number, then the title's number (も28-73).
+KODANSHA_NUMBER = re.compile(r"^\s*(\S)\s*(\d+)\s*[-‐－ー―]\s*(\d+)\s*$")
 
 
 def spine_label(series):
@@ -698,19 +721,32 @@ def book_spine(book, title, authors):
             if color:
                 book = dict(book, **{"spine-color": color})
                 break
+    if label == "kodansha-bunko" and not book.get("spine-ink") and SPINE_COLOR.fullmatch(book.get("spine-color") or ""):
+        # A dark spine takes white type.
+        r, g, b = (int(book["spine-color"][i:i + 2], 16) for i in (1, 3, 5))
+        if 0.299 * r + 0.587 * g + 0.114 * b < 90:
+            book = dict(book, **{"spine-ink": "#ffffff"})
     style = "".join("--%s:%s;" % (key, book[key]) for key in ("spine-color", "spine-ink")
                     if book.get(key) and SPINE_COLOR.fullmatch(book[key]))
     foot = '<span class="shelf-spine-author">%s</span>' % authors
-    if book.get("call-number"):
+    number = KODANSHA_NUMBER.match(book.get("call-number") or "") if label == "kodansha-bunko" else None
+    no = ""
+    if number:
+        # On 講談社文庫 the author's kana (in a dark disc) and number close the white band,
+        # and the title's number opens the colour, small, above the title.
+        foot += '<span class="shelf-spine-number"><span class="shelf-spine-kana">%s</span>%s</span>' % (
+            html.escape(number.group(1)), number.group(2))
+        no = '<span class="shelf-spine-no">%s</span>' % number.group(3)
+    elif book.get("call-number"):
         foot += '<span class="shelf-spine-number">%s</span>' % html.escape(book["call-number"])
     if series and label != "dengeki-bunko":
         foot += '<span class="shelf-spine-series">%s</span>' % html.escape(series)
     image = ('<img class="shelf-spine-image" src="%s" alt="" loading="lazy">' % html.escape(book["spine"], quote=True)
              if book.get("spine") else "")
-    return ('<span class="shelf-spine%s"%s%s><span class="shelf-spine-head">%s</span><span class="shelf-spine-title">%s</span>'
+    return ('<span class="shelf-spine%s"%s%s><span class="shelf-spine-head">%s</span>%s<span class="shelf-spine-title">%s</span>'
             '<span class="shelf-spine-foot">%s</span>%s</span>') % (
                 " has-image" if image else "", ' data-label="%s"' % label if label else "", ' style="%s"' % style if style else "",
-                html.escape(series) if label == "dengeki-bunko" else "", title, foot, image)
+                html.escape(series) if label == "dengeki-bunko" else "", no, title, foot, image)
 
 
 # The bookshelf's books stand in clusters, as on a real shelf: each cluster
