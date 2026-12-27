@@ -804,6 +804,10 @@ html { scroll-behavior: smooth; }
 /* 講談社文庫 keeps its white band and author: they are the label's look; the title gives way there. */
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.spine-tighter .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-author { display: block; }
 
+/* A vertical line sits at the right of its box (the block starts there): the title
+   and the author shrink to their line and stand in the spine's middle. */
+.bookshelf:not(.is-music) .shelf-spine :is(.shelf-spine-title, .shelf-spine-author) { align-self: center; max-width: 100%; }
+
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
 
 /* "> [!timeline]", the notes index: a bullet list of writings under an item
