@@ -714,7 +714,7 @@ html { scroll-behavior: smooth; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-head { display: none; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-foot {
   display: flex; order: -1; flex: none; flex-direction: column; align-items: center; gap: 2px; margin: 0; padding: 5px 0 3px; width: 100%;
-  height: auto; min-height: 22%; max-height: 42%; overflow: hidden; background: #fff; color: #111; writing-mode: horizontal-tb; font-family: var(--font-sans, sans-serif);
+  height: 29%; overflow: hidden; background: #fff; color: #111; writing-mode: horizontal-tb; font-family: var(--font-sans, sans-serif);
 }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-foot .shelf-spine-author { display: block; flex: 0 1 auto; min-height: 0; overflow: hidden; writing-mode: vertical-rl; opacity: 1; font-size: .72em; font-weight: 400; letter-spacing: .06em; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-number { display: flex; flex-direction: column; align-items: center; gap: 1px; margin-top: auto; font: 7px/1 var(--font-sans, sans-serif); }
@@ -775,10 +775,15 @@ html { scroll-behavior: smooth; }
 
 /* On the mixed shelf a title keeps to one line, cut only when the spine is too short. */
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine-title { white-space: nowrap; }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-title { font-size: 11.5px; }
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-foot .shelf-spine-author { font-size: 7.5px; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-title { font-size: 10.5px; }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-foot .shelf-spine-author { font-size: 7px; }
 /* A bunko spine is slim: narrower than the others, as on the shelf. */
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine[data-label="kodansha-bunko"] { padding-top: 0; width: calc(1.6rem + var(--spine-w, 0) * .1rem); }
+.bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine[data-label="kodansha-bunko"] { padding-top: 0; width: calc(1.6rem + var(--spine-w, 0) * .1rem); height: 12.5rem; }
+/* All of one label stand the same height, and the white band ends on one line. */
+@media (max-width: 30rem) {
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine[data-label="kodansha-bunko"] { height: 9.6rem; width: calc(1.4rem + var(--spine-w, 0) * .08rem); }
+  .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-title { font-size: 10px; }
+}
 /* Comics (B6) stand taller than bunko. */
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book:not(.has-cover) .shelf-spine[data-label="series"] { height: calc(13.5rem + var(--spine-h, 0) * .4rem); }
 .bookshelf:not(.is-music) .shelf-spine[data-label="series"] { gap: 3px; }

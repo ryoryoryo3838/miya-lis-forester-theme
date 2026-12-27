@@ -234,7 +234,15 @@ function captionSides() {
       book.classList.remove("caption-left", "spine-tight", "spine-tighter");
       const title = book.classList.contains("has-cover") ? null : book.querySelector(".shelf-spine-title");
       // A spine's title comes first: when it is cut, the label gives way, then the author.
-      const cut = () => !!title && title.scrollHeight > title.clientHeight + 1;
+      // Cut: the title's own length (measured unshrunk) passes the room it has.
+      const cut = () => {
+        if (!title) return false;
+        const room = title.getBoundingClientRect().height;
+        title.style.flex = "none";
+        const length = title.getBoundingClientRect().height;
+        title.style.removeProperty("flex");
+        return length > room + 0.5;
+      };
       if (cut()) book.classList.add("spine-tight");
       if (cut()) book.classList.add("spine-tighter");
       book.classList.toggle("title-fits", !!title && !cut());
