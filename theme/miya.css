@@ -705,8 +705,8 @@ html { scroll-behavior: smooth; }
    of the height, with the author in gothic and, at its foot, the author's
    kana in a dark disc over the author's number; then the author's colour
    (--spine-color; plain paper when not known) opening with the title's
-   number, small, the title in Mincho, and at the foot a small tree (a mark of
-   our own) over 講談社文庫. The price is not drawn: the notes do not hold it. */
+   number, small, and the title in Mincho. The label's name and mark at the
+   foot and the price are not drawn. */
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] {
   flex-wrap: nowrap; justify-content: flex-start; gap: 0; padding: 0 0 .35rem; background: var(--spine-color, #f1efe9); color: var(--spine-ink, #111);
   font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", "IPAMincho", serif;
@@ -723,11 +723,6 @@ html { scroll-behavior: smooth; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"]:not([style*="--spine-color"]) .shelf-spine-no { color: #555; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-series { display: none; }
 .bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"] .shelf-spine-title { order: 1; margin-top: 3px; font-weight: 400; font-size: 1.12em; }
-.bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"]::before {
-  content: ""; order: 2; flex: none; margin-top: auto; width: 8px; height: 10px; align-self: center;
-  background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M5 12V1M5 2.5 2.5 4.5M5 2.5 7.5 4.5M5 5 1.5 7.8M5 5 8.5 7.8M5 7.6 1 10.6M5 7.6 9 10.6' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 12'%3E%3Cpath d='M5 12V1M5 2.5 2.5 4.5M5 2.5 7.5 4.5M5 5 1.5 7.8M5 5 8.5 7.8M5 7.6 1 10.6M5 7.6 9 10.6' fill='none' stroke='%23000' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; opacity: .8;
-}
-.bookshelf:not(.is-music) .shelf-spine[data-label="kodansha-bunko"]::after { content: "講談社文庫"; order: 3; flex: none; align-self: center; margin-top: 3px; font: 6px/1 var(--font-sans, sans-serif); }
 /* On the mixed shelf a spine's title comes first: the author and label give way. */
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine:not([data-label]) .shelf-spine-foot { display: none; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-spine:not([data-label]) .shelf-spine-title { font-size: 13px; }
@@ -798,7 +793,6 @@ html { scroll-behavior: smooth; }
 
 /* When a spine's title would be cut (side.js), the label goes first, then the author. */
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.spine-tight .shelf-spine::after,
-.bookshelf:not(.is-music)[data-view="covers"] .shelf-book.spine-tight .shelf-spine[data-label="kodansha-bunko"]::before,
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.spine-tight :is(.shelf-spine-series, .shelf-spine-number, .shelf-spine-no) { display: none; }
 .bookshelf:not(.is-music)[data-view="covers"] .shelf-book.spine-tighter :is(.shelf-spine-author, .shelf-spine-volume) { display: none; }
 /* 講談社文庫 keeps its white band and author: they are the label's look; the title gives way there. */
@@ -807,6 +801,10 @@ html { scroll-behavior: smooth; }
 /* A vertical line sits at the right of its box (the block starts there): the title
    and the author shrink to their line and stand in the spine's middle. */
 .bookshelf:not(.is-music) .shelf-spine :is(.shelf-spine-title, .shelf-spine-author) { align-self: center; max-width: 100%; }
+
+/* Labels' and publishers' names and marks (講談社文庫, 集英社, BJ/YJC, 電撃文庫,
+   the tree) are not drawn on the spines: they are the publishers'. The
+   colours and the layout stay. */
 
 /* ── Timeline ─────────────────────────────────────────────────────────────── */
 

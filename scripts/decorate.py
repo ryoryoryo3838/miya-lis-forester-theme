@@ -669,6 +669,13 @@ KODANSHA_GROUPS = {
                 "蘇部健一 竹本健治 二階堂黎人 法月綸太郎 吉村達也 山岡荘八 遠藤周作 中島らも 土橋章宏 甘糟りり子 阿刀田高"),
 }
 KODANSHA_COLORS = {name: color for color, names in KODANSHA_GROUPS.items() for name in names.split()}
+# The author's part of the call number (kana and number), as read on photos of
+# their spines; used when a note has no call number of its own.
+KODANSHA_AUTHOR_NUMBERS = {
+    "森博嗣": ("も", 28), "東野圭吾": ("ひ", 17), "川上未映子": ("か", 112), "西條奈加": ("さ", 110),
+    "綾辻行人": ("あ", 52), "浅田次郎": ("あ", 70), "重松清": ("し", 61), "吉川英梨": ("よ", 45),
+    "大山淳子": ("お", 114), "滝口悠生": ("た", 130),
+}
 # The call number: the author's kana and number, then the title's number (も28-73).
 KODANSHA_NUMBER = re.compile(r"^\s*(\S)\s*(\d+)\s*[-‐－ー―]\s*(\d+)\s*$")
 
@@ -681,15 +688,14 @@ def spine_label(series):
 # うたって (冬目景, 集英社) has a silver ground, the label's name at the top
 # (BJ / YJC for volumes 1 to 7, GJ / YJC from 8), the title in bold gothic in
 # the volume's colour, "vol." and the number in a disc of that colour, the
-# author in black and 集英社 at the foot. The volume is the number at the end
+# author in black. The label's and the publisher's names (BJ/YJC, 集英社) are
+# not drawn: they are theirs, not ours to reproduce. The volume is the number at the end
 # of the title (none: 1). Colours measured on a photo of volumes 1 to 11, so
 # approximate.
 SERIES_SPINES = {
     "イエスタデイをうたって": {
         "colors": ("#c8442e", "#1f8aa0", "#2a4fb0", "#d0a828", "#9e2a2c", "#2f8f4a",
                    "#4a4aa8", "#e0702a", "#3aa84a", "#b03038", "#3a8ad0"),
-        "label": lambda n: "BJ<br>YJC" if n <= 7 else "GJ<br>YJC",
-        "foot": "集英社",
     },
 }
 
@@ -701,11 +707,10 @@ def series_spine(book, title, authors):
             number = re.search(r"(\d+)\s*$", name[len(prefix):])
             volume = int(number.group(1)) if number else 1
             color = book.get("spine-color") or rule["colors"][(volume - 1) % len(rule["colors"])]
-            return ('<span class="shelf-spine" data-label="series" style="--spine-color:%s"><span class="shelf-spine-head">%s</span>'
+            return ('<span class="shelf-spine" data-label="series" style="--spine-color:%s">'
                     '<span class="shelf-spine-title">%s</span><span class="shelf-spine-foot"><span class="shelf-spine-volume">vol.'
-                    '<span class="shelf-spine-disc">%d</span></span><span class="shelf-spine-author">%s</span>'
-                    '<span class="shelf-spine-series">%s</span></span></span>') % (
-                        color, rule["label"](volume), html.escape(prefix), volume, authors, rule["foot"])
+                    '<span class="shelf-spine-disc">%d</span></span><span class="shelf-spine-author">%s</span></span></span>') % (
+                        color, html.escape(prefix), volume, authors)
     return None
 
 
@@ -737,16 +742,23 @@ def book_spine(book, title, authors):
         foot += '<span class="shelf-spine-number"><span class="shelf-spine-kana">%s</span>%s</span>' % (
             html.escape(number.group(1)), number.group(2))
         no = '<span class="shelf-spine-no">%s</span>' % number.group(3)
+    elif label == "kodansha-bunko" and any(
+            re.sub(r"\s+", "", unicodedata.normalize("NFKC", name)) in KODANSHA_AUTHOR_NUMBERS for name in book.get("authors", [])):
+        # Only the author's part is known: the kana disc and number, no title number.
+        kana, num = next(KODANSHA_AUTHOR_NUMBERS[key] for key in (
+            re.sub(r"\s+", "", unicodedata.normalize("NFKC", name)) for name in book.get("authors", []))
+            if key in KODANSHA_AUTHOR_NUMBERS)
+        foot += '<span class="shelf-spine-number"><span class="shelf-spine-kana">%s</span>%d</span>' % (kana, num)
     elif book.get("call-number"):
         foot += '<span class="shelf-spine-number">%s</span>' % html.escape(book["call-number"])
-    if series and label != "dengeki-bunko":
+    if series and not label:
         foot += '<span class="shelf-spine-series">%s</span>' % html.escape(series)
     image = ('<img class="shelf-spine-image" src="%s" alt="" loading="lazy">' % html.escape(book["spine"], quote=True)
              if book.get("spine") else "")
     return ('<span class="shelf-spine%s"%s%s><span class="shelf-spine-head">%s</span>%s<span class="shelf-spine-title">%s</span>'
             '<span class="shelf-spine-foot">%s</span>%s</span>') % (
                 " has-image" if image else "", ' data-label="%s"' % label if label else "", ' style="%s"' % style if style else "",
-                html.escape(series) if label == "dengeki-bunko" else "", no, title, foot, image)
+                "", no, title, foot, image)
 
 
 # The bookshelf's books stand in clusters, as on a real shelf: each cluster
