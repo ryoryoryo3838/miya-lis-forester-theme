@@ -673,13 +673,13 @@ html { scroll-behavior: smooth; }
 /* ── Daily ──────────────────────────────────────────────────────────────── */
 
 /* The journal's page (taxon Daily): years, months, weeks and days as nested
-   trees, which decorate.py builds. What is in a month or a week hangs on a 1px
-   line with a branch to each; the days of a week hang on a rule of their own,
-   each on a small open circle, as in the timeline. */
+   trees, which decorate.py makes of the page's list. Months and weeks hang on a
+   1px line with a branch to each; days and other notes hang on a rule of their
+   own, each on a small open circle, as in the timeline. */
 .daily { margin: var(--space-4) 0 var(--space-6); }
 #grid-wrapper > article:has(.daily) { width: 100%; }
 .daily ul { list-style: none; margin: 0; padding: 0; }
-.daily-year + .daily-year { margin-top: var(--space-6); }
+.daily.daily.daily > * + * { margin-top: var(--space-6); }
 .daily-heading { margin: 0; font: var(--text-tree-title); }
 h4.daily-heading { font-size: 16px; }
 .daily-heading .taxon, .daily-day .taxon { color: var(--ink-taxon); }
@@ -687,11 +687,11 @@ h4.daily-heading { font-size: 16px; }
 .daily-span { font-weight: 400; color: var(--ink-muted); }
 .daily p.daily-opening { margin: 0; }
 .daily-opening { display: block; color: var(--ink-muted); }
-.daily-year > ul { margin: var(--space-3) 0 0 4px; }
+.daily .daily-months { margin: var(--space-3) 0 0 4px; }
 .daily li { position: relative; }
-.daily-year > ul > li { padding: 0 0 var(--space-6) 22px; }
-.daily-year > ul > li > ul { margin-top: var(--space-2); }
-.daily-year > ul > li > ul > li { padding: 0 0 var(--space-4) 22px; }
+.daily-months > li { padding: 0 0 var(--space-6) 22px; }
+.daily .daily-weeks { margin-top: var(--space-2); }
+.daily-weeks > li { padding: 0 0 var(--space-4) 22px; }
 .daily li:not(.daily-days > li)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; border-left: 1px solid var(--line); }
 .daily li:not(.daily-days > li)::after { content: ""; position: absolute; left: 0; top: 12px; width: 14px; border-top: 1px solid var(--line); }
 .daily li:last-child:not(.daily-days > li)::before { bottom: auto; height: 12px; }
@@ -701,7 +701,7 @@ h4.daily-heading { font-size: 16px; }
 .daily-link { display: block; border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; }
 .daily-link:hover { background: var(--hover); }
 .daily-day { display: block; font-weight: 700; }
-.daily-day time { text-decoration: underline dotted var(--link-underline); text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
+.daily-day :is(time, .daily-title) { text-decoration: underline dotted var(--link-underline); text-underline-offset: 3px; font-variant-numeric: tabular-nums; }
 
 /* The calendar of the journal's pages, in the side column above Context and,
    on narrow screens, in the side view: folded months, only the weeks with a
