@@ -679,13 +679,16 @@ def mark_bookshelf(page, books, english=False):
 # The journal: a note a day (taxon Dates), which stands in the report of its
 # week (Weekly), that in its month's (Monthly) and that in its year's (Yearly).
 # Each is named by its id: 261119, 26W47 (ISO 8601's week, from Monday), 2611,
-# 26. A week belongs to the month and year of its Thursday, so it has one
-# place. Only published notes are in output/, so nothing here tells of any other.
+# 26. A week belongs to the month of its Thursday, so it has one place. One
+# around January 1 is two weeks, so that a day stays in its own year: the part
+# with the Thursday keeps ISO's number, and the other is W53 to December 31 or
+# W00 from January 1. Only published notes are in output/, so nothing here
+# tells of any other.
 #
 # The journal's page, a tree of taxon Daily, shows the lists written in it as
 # nested trees, in their order and depth (mark_daily). An item is a link to a
 # note, words, or, for a period without a published report, its name and days
-# ("W53. 12月28日–1月3日"), as the plugin's projection writes it. That page and
+# ("W53. 12月28日–31日"), as the plugin's projection writes it. That page and
 # every note of the journal also have a small calendar in the side column,
 # above Context (daily_calendar).
 JOURNAL_IDS = {"year": re.compile(r"\d{2}"), "month": re.compile(r"\d{4}"),
@@ -706,7 +709,7 @@ class Journal:
         self.pages = set()  # the trees of taxon Daily
         self.notes = {}     # entry -> {"kind", "week", "title"}
         self.openings = {}  # entry -> how it opens, for the notes that a page lists
-        self.tree = {}      # year -> month -> Monday of the week -> [day]
+        self.tree = {}      # year -> month -> first day of the week -> [day]
 
 
 JOURNAL = Journal()
@@ -726,9 +729,30 @@ def day_id(day):
     return day.strftime("%y%m%d")
 
 
+def week_of(day):
+    """The first day of a day's week, by which a week is known: a Monday, or January 1."""
+    return max(day - timedelta(day.weekday()), date(day.year, 1, 1))
+
+
+def week_days(week):
+    """Monday to Sunday, with None for a day of the other year."""
+    days = (week + timedelta(n - week.weekday()) for n in range(7))
+    return [day if day.year == week.year else None for day in days]
+
+
+def week_month(week):
+    """The month of its Thursday, or its own if that is in the other year."""
+    return (week_days(week)[3] or week).month
+
+
+def week_number(week):
+    """Counted in the week's own year, whose Thursdays make ISO's number: one
+    before January 1 gives 0, one after December 31 gives 53."""
+    return 1 + (week + timedelta(3 - week.weekday()) - date(week.year, 1, 1)).days // 7
+
+
 def week_id(week):
-    year, number, _ = week.isocalendar()
-    return "%02dW%02d" % (year % 100, number)
+    return "%02dW%02d" % (week.year % 100, week_number(week))
 
 
 def gather_journal(entries):
@@ -757,17 +781,18 @@ def gather_journal(entries):
         year, week = 2000 + int(entry[:2]), None
         try:
             if kind == "week":
-                week = date.fromisocalendar(year, int(entry[3:]), 1)
+                week = max(date.fromisocalendar(year, 1, 1) + timedelta(7 * (int(entry[3:]) - 1)), date(year, 1, 1))
+                if week_id(week) != entry:
+                    continue
             elif kind == "day":
                 day = date(year, int(entry[2:4]), int(entry[4:]))
-                week = day - timedelta(day.weekday())
+                week = week_of(day)
             elif kind == "month":
                 date(year, int(entry[2:]), 1)
         except ValueError:
             continue
         if week:
-            thursday = week + timedelta(3)
-            days = JOURNAL.tree.setdefault(thursday.year, {}).setdefault(thursday.month, {}).setdefault(week, [])
+            days = JOURNAL.tree.setdefault(year, {}).setdefault(week_month(week), {}).setdefault(week, [])
             if kind == "day":
                 days.append(day)
         else:
@@ -889,17 +914,16 @@ def calendar_fold(heading, inside, opened):
 def daily_calendar(entry):
     """The side column's calendar: the months that hold something, each a fold,
     the one the page is in open. A month lists only the weeks with a note or a
-    report, and
-    a week shows a day without one as a dot, so a month of a few days is as
-    short as what was written in it. None for a page outside the journal."""
+    report, and a week shows a day without one as a dot and a day of the other
+    year as nothing, so a month of a few days is as short as what was written
+    in it. None for a page outside the journal."""
     note = JOURNAL.notes.get(entry)
     if not JOURNAL.tree or not (note or entry in JOURNAL.pages):
         return None
     year = 2000 + int(entry[:2]) if note else max(JOURNAL.tree)
     month = None
     if note and note["week"]:
-        thursday = note["week"] + timedelta(3)
-        year, month = thursday.year, thursday.month
+        month = week_month(note["week"])
     elif note and note["kind"] == "month":
         month = int(entry[2:])
     month = month or max(JOURNAL.tree[year], default=None)
@@ -910,13 +934,15 @@ def daily_calendar(entry):
             rows = []
             for week, days in sorted(weeks.items()):
                 cells = []
-                for day in (week + timedelta(n) for n in range(7)):
-                    if day in days:
+                for day in week_days(week):
+                    if not day:
+                        cells.append("<td></td>")
+                    elif day in days:
                         cells.append('<td><a href="%s"%s><time datetime="%s">%d</time></a></td>' % (
                             path(day_id(day)), ' aria-current="page"' if day_id(day) == entry else "", day.isoformat(), day.day))
                     else:
                         cells.append("<td>·</td>")
-                name = "W%02d" % week.isocalendar()[1]
+                name = "W%02d" % week_number(week)
                 report = JOURNAL.notes.get(week_id(week))
                 if report:
                     name = '<a href="%s" title="%s"%s>%s</a>' % (path(week_id(week)), html.escape(report["title"] or week_id(week), quote=True),
