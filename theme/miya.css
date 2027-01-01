@@ -242,6 +242,18 @@ html { scroll-behavior: smooth; }
   background: url("/icon.svg") no-repeat top center / cover;
 }
 
+/* ── Photographs ──────────────────────────────────────────────────────────── */
+
+/* A picture in a note's text keeps its own proportions: the height it is
+   written with would otherwise stand while the column narrows the width, and
+   Forester's `object-fit: cover` would crop the rest. A tall one stops at
+   34rem, so that it does not fill the screen. */
+.mainmatter p > img {
+  width: auto;
+  height: auto;
+  max-height: 34rem;
+}
+
 /* ── Link cards ───────────────────────────────────────────────────────────── */
 
 /* A `cardlink` block in the vault — what Obsidian's card plugin wrote down
